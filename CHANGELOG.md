@@ -6,6 +6,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 The API is settled as of 4.0.0. No further additions are planned; anything
 breaking would arrive as a new major.
 
+## Unreleased
+
+### Changed
+
+- Place the README's `Documentation` section after `About`, matching the other
+  library READMEs while keeping the site-only parser exclusion.
+
 ## 4.0.2 — 2026-09-29
 
 A single fix to the previous release. No API changes.

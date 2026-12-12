@@ -4,21 +4,13 @@
 
 ### Table of contents
 
-- [Documentation](#documentation)
 - [About](#about)
+- [Documentation](#documentation)
 - [Installation](#installation)
 - [Quick start](#quick-start)
 - [API](#api)
 - [Recipes](#recipes)
 - [License](#license)
-
-<h2></h2>
-
-### Documentation
-
-This README is the source of truth; the
-[site](https://voodoofugu.github.io/nexus-state/) is the same text, easier to
-browse — searchable, with an API tree and live navigation.
 
 <h2></h2>
 
@@ -45,6 +37,14 @@ first-class TypeScript inference.
 
 The API is settled as of 4.0.0: the surface is what it is meant to be, and no
 further additions are planned. Anything breaking would arrive as a new major.
+
+<h2></h2>
+
+### Documentation
+
+This README is the source of truth. The
+[documentation site](https://voodoofugu.github.io/nexus-state/) presents the
+same material with search, an API tree and live navigation.
 
 <h2></h2>
 
