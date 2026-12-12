@@ -6,7 +6,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 The API is settled as of 4.0.0. No further additions are planned; anything
 breaking would arrive as a new major.
 
-## Unreleased
+## 4.1.0 — 2026-12-12
 
 ### Changed
 

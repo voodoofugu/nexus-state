@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import { marked } from "marked";
 import type { Plugin } from "vite";
 
+import { isDocumentationSiteSection } from "./readme-policy.js";
+
 /**
  * README — источник правды документации: его правят первым, а сайт только
  * показывает его удобнее. Модуль `virtual:ns-readme` разбирает README при
@@ -47,12 +49,6 @@ export type Readme = {
 
 const GROUP = /###### \*\*— (.+?) —\*\*/g;
 const HEADING = /^### (.+?)\s*$/gm;
-
-/**
- * Разделы, которые на сайте не нужны: оглавление строит навигация, а ссылка
- * на саму документацию вела бы на эту же страницу.
- */
-const SKIP = new Set(["Table of contents", "Documentation"]);
 
 /** разделы, что идут отдельным блоком после API */
 const EXTRA = new Set(["Recipes", "License"]);
@@ -113,7 +109,7 @@ export function parseReadme(text: string): Readme {
 
     const title = heading[1];
     if (title === "API") apiText = body;
-    else if (SKIP.has(title)) return;
+    else if (!isDocumentationSiteSection(title)) return;
     else if (EXTRA.has(title)) extras.push({ title, body });
     else sections.push({ title, body });
   });
