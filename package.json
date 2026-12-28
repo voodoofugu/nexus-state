@@ -12,6 +12,7 @@
     ".": {
       "import": {
         "types": "./dist/esm/index.d.ts",
+        "development": "./dist/development/index.js",
         "default": "./dist/esm/index.js"
       },
       "require": {
@@ -22,6 +23,7 @@
     "./react": {
       "import": {
         "types": "./dist/esm/react.d.ts",
+        "development": "./dist/development/react.js",
         "default": "./dist/esm/react.js"
       },
       "require": {

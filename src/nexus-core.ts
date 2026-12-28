@@ -1,3 +1,4 @@
+import { instrument } from "./inspector";
 import type {
   Setter,
   Getter,
@@ -100,7 +101,7 @@ function createNexus<
   // `source` of updates made inside an action when no explicit context is given.
   let currentActionName: string | undefined;
 
-  const notify = (keys: (keyof S)[] | "*", context?: UpdateContext) => {
+  let notify = (keys: (keyof S)[] | "*", context?: UpdateContext) => {
     // Collect callbacks first so an observer subscribed under several keys
     // is invoked exactly once per update, not once per matching key.
     const callbacks = new Set<Observer<S>>();
@@ -122,6 +123,8 @@ function createNexus<
   function get<K extends keyof S>(key?: K): S | S[K] {
     return key !== undefined ? state[key] : state;
   }
+
+  if (instrument) instrument<S, Observer<S>>(get, listeners, notify, fn => { notify = fn; });
 
   // Batching: one `set` with several keys notifies subscribers once — that is
   // the primary way to batch. Actions add automatic batching on top (see the

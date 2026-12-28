@@ -13,11 +13,17 @@ const entries = {
 
 const external = (id) => /^react/.test(id);
 
-const makePlugins = (clean) => [
+const makePlugins = (clean, diagnostics = false) => [
   ...(clean ? [del({ targets: "dist/*" })] : []),
   resolve(),
   commonjs(),
   typescript({ tsconfig: "./tsconfig.json", declaration: false }),
+  ...(!diagnostics ? [{
+    name: "omit-inspector",
+    transform(_, id) {
+      if (id.endsWith("/src/inspector.ts")) return "export const instrument = undefined;";
+    },
+  }] : []),
   terser({
     ecma: 5,
     compress: {
@@ -71,6 +77,12 @@ export default [
       generatedCode: "es5",
     },
     plugins: makePlugins(false),
+    external,
+  },
+  {
+    input: { index: entries.index, react: entries.react },
+    output: { dir: "dist/development", format: "esm", entryFileNames: "[name].js" },
+    plugins: makePlugins(false, true),
     external,
   },
   // Type declarations, bundled for both module systems
