@@ -34,7 +34,13 @@ it("records notified keys after batching and middleware without exposing values"
   store.set({ count: 1 });
   const result = api().read(0, 1);
   expect(result.events).toEqual([
-    { id: 1, seq: 1, keys: ["count", "derived", "text"], total: 3 },
+    {
+      id: 1,
+      seq: 1,
+      action: "edit",
+      keys: ["count", "derived", "text"],
+      total: 3,
+    },
   ]);
   expect(result.fields[0]).toEqual({
     key: "count",
@@ -67,4 +73,22 @@ it("does not invoke property getters, bounds history and expires abandoned recor
   expect(getter).not.toHaveBeenCalled();
   vi.advanceTimersByTime(30001);
   expect(api()).toBeUndefined();
+});
+
+it("restores notification scope across nested dispatches and thrown observers", () => {
+  Reflect.set(window, request, true);
+  const a = createNexus({ state: { x: 0 } });
+  const b = createNexus({ state: { x: 0 } });
+  const seen: number[] = [];
+  b.subscribe(() => seen.push(api().active), ["x"]);
+  a.subscribe(() => {
+    seen.push(api().active);
+    b.set({ x: 2 });
+    seen.push(api().active);
+    throw new Error("observer");
+  }, ["x"]);
+  expect(() => a.set({ x: 1 }, "private-source")).toThrow("observer");
+  expect(seen).toEqual([1, 2, 1]);
+  expect(api().active).toBe(0);
+  expect(JSON.stringify(api().read())).not.toContain("private-source");
 });

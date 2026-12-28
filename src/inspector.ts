@@ -1,7 +1,13 @@
 // Development entry only. Install once at store creation, never subscribe to state.
 type Weak<T extends object> = { deref(): T | undefined };
 type Field = { key: string; kind: string; subscriptions: number };
-type Change = { id: number; seq: number; keys: string[]; total: number };
+type Change = {
+  action?: string;
+  id: number;
+  seq: number;
+  keys: string[];
+  total: number;
+};
 type Probe = { fields(): Field[]; stop(): void };
 type RecordEntry = { probe: Weak<Probe>; changes: number };
 const storeKey = Symbol.for("nexus-state.devtools.id.v1");
@@ -15,6 +21,7 @@ const safe = (key: PropertyKey) =>
 function recording() {
   const stores = new Map<number, RecordEntry>();
   const events: Change[] = [];
+  let active = 0;
   let next = 0,
     seq = 0,
     timer = 0;
@@ -59,7 +66,15 @@ function recording() {
   }
   Object.defineProperty(window, sessionKey, {
     configurable: true,
-    value: Object.freeze({ version: 1, read, stop, cursor: () => seq }),
+    value: Object.freeze({
+      version: 1,
+      read,
+      stop,
+      cursor: () => seq,
+      get active() {
+        return active;
+      },
+    }),
   });
   keepAlive();
   return (probe: Weak<Probe>, get: object) => {
@@ -67,15 +82,27 @@ function recording() {
     Object.defineProperty(get, storeKey, { value: id, configurable: true });
     const entry = { probe, changes: 0 };
     stores.set(id, entry);
-    return (keys: readonly PropertyKey[] | "*") => {
+    return (
+      keys: readonly PropertyKey[] | "*",
+      action: string | undefined,
+      dispatch: () => void,
+    ) => {
       entry.changes++;
       if (events.length === 256) events.shift();
       events.push({
         id,
         seq: ++seq,
+        ...(action ? { action: safe(action) } : {}),
         total: keys.length,
         keys: keys === "*" ? ["all-fields"] : keys.slice(0, 64).map(safe),
       });
+      const previous = active;
+      active = seq;
+      try {
+        dispatch();
+      } finally {
+        active = previous;
+      }
     };
   };
 }
@@ -87,6 +114,7 @@ export function instrument<S extends object, C>(
   notify: (
     keys: (keyof S)[] | "*",
     context?: import("./types/core").UpdateContext,
+    action?: string,
   ) => void,
   install: (fn: typeof notify) => void,
 ) {
@@ -144,9 +172,8 @@ export function instrument<S extends object, C>(
   // The live store owns the probe. The session itself has only a weak reference.
   install(
     Object.assign(
-      ((keys, context) => {
-        emit(keys);
-        notify(keys, context);
+      ((keys, context, action) => {
+        emit(keys, action, () => notify(keys, context));
       }) as typeof notify,
       { probe },
     ),

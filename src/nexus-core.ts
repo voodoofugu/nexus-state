@@ -101,7 +101,7 @@ function createNexus<
   // `source` of updates made inside an action when no explicit context is given.
   let currentActionName: string | undefined;
 
-  let notify = (keys: (keyof S)[] | "*", context?: UpdateContext) => {
+  let notify: (keys: (keyof S)[] | "*", context?: UpdateContext, action?: string) => void = (keys, context) => {
     // Collect callbacks first so an observer subscribed under several keys
     // is invoked exactly once per update, not once per matching key.
     const callbacks = new Set<Observer<S>>();
@@ -185,7 +185,8 @@ function createNexus<
       (currentActionName ? { source: currentActionName } : undefined);
     pendingKeys.clear();
     pendingContext = undefined;
-    notify(keys, context);
+    if (typeof instrument === "function") notify(keys, context, currentActionName);
+    else notify(keys, context);
   }
 
   // Runs an action inside a batch and records its name so nested `set` calls can

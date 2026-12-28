@@ -851,3 +851,10 @@ after building, run both commands from the package root.
 node scripts/check-inspector.mjs
 node --conditions=development scripts/check-inspector.mjs
 ```
+
+During capture, each synchronous notification has a session-local sequence
+number. The Updates view uses this number to link scheduled render work.
+For a batched action the inspector records the entry-point action name
+when it passes the diagnostic label filter. Caller-provided context sources,
+metadata and arguments are excluded. Nested notifications restore the outer
+sequence even when an observer throws. The scope ends when dispatch returns.
