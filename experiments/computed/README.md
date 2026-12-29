@@ -1,8 +1,36 @@
 # Shared derived fields experiment
 
 Run `sh experiments/computed/run.sh` from the repository root. This module is outside
-the package exports. The factory isolates the experiment until the cost of subscriptions
-is resolved. The intended public entry point would be an optional property on createNexus.
+the package exports. The two API candidates share the same lazy subscription mechanism.
+
+## Standalone JavaScript handle
+
+```ts
+import { createNexus } from "../../src/index";
+import { computed } from "./index";
+
+const cart = createNexus({ state: { price: 10, qty: 2 } });
+const total = computed(cart, s => s.price * s.qty);
+console.log(total.get()); // 20
+const stop = total.subscribe((value, context) => console.log(value, context));
+cart.set({ qty: 3 }); // 30
+stop();
+```
+
+Create the handle once and share it. Each call creates an independent cache.
+Reading is lazy and opens no subscription. The first listener establishes the
+baseline without firing. The last unsubscribe releases the upstream subscription.
+Subsequent reads validate the saved inputs. No field is added to the source state.
+
+Only reads of the supplied state are tracked. Reading another standalone handle
+inside a projection does not establish a dependency on it. During notification,
+a standalone projection error propagates synchronously through the write and can
+interrupt subsequent observers. Error delivery is still an open API question.
+
+## Named fields experiment
+
+This variant supports chained fields and action reads. Its combined view is
+retained for comparison with the existing DOM benchmark.
 
 ```ts
 import { createComputedNexus } from "./index";
@@ -43,7 +71,14 @@ tick and change are microseconds per unrelated and relevant write. bytes estimat
 retained JS heap per store including subscriptions after forced GC. Each pass checks
 the actual calculation count. Use medians across the three passes.
 
-At 100 subscribers the shared count ran once per relevant write, but each subscriber
-still retained an independent dependency list and callbacks. Next test a single
-upstream subscription per active field with fan-out, released after the last listener.
-Keep ordinary stores on the existing path.
+Run `sh experiments/computed/run.sh --compare` with commit fb17946 available
+locally to include the original implementation under the same harness. The
+previous and computed modes compare named fields before and after sharing.
+standalone uses the handle above. raw runs the same calculation in each
+listener. The harness asserts both calculation counts and delivery counts.
+The standalone memory sample retains the handle alongside its store.
+
+Named fields share one upstream observer per active field. Multi-key listeners
+deduplicate notifications by snapshot. Each standalone handle owns one upstream
+observer while active. Both variants rewire changed dependencies even if the
+projected value stays equal. The first listener pays the fixed bookkeeping cost.

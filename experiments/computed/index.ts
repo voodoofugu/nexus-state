@@ -134,57 +134,173 @@ export function createComputedNexus<
     acts: (get: Getter<S>, set: Setter<S>) => options.acts?.(getter(get), writable(set)) ?? ({} as A),
   });
   const get = getter(raw.get);
-  function subscribe(fn: Observer<View>, keys: Dependencies<View>) {
-    const all = keys[0] === "*";
-    if (all || !keys.some(has))
-      return raw.subscribe((state, ctx) => fn(expose(state), ctx), keys as Dependencies<S>);
-    const values = () => keys.map((key) => get(key));
-    let last: unknown[] | undefined = values();
-    let stop: (() => void) | undefined;
-    let watched: (keyof S)[] = [];
-    let disposed = false;
-    function connect() {
-      const fields = new Set<keyof S>();
-      const seen = new Set<string>();
-      function collect(key: string) {
-        if (!has(key)) {
-          fields.add(key);
-          return;
+  // Only active fields keep a subscription and a list of consumers.
+  let active: Map<string, ReturnType<typeof channel<S, View, unknown>>> | undefined;
+  function listen(key: string, fn: Observer<View>) {
+    const current = active?.get(key);
+    if (current) return current(fn);
+    const start = channel(
+      raw,
+      () => get(key),
+      () => {
+        const fields = new Set<keyof S>();
+        const seen = new Set<string>();
+        function collect(name: string) {
+          if (!has(name)) {
+            fields.add(name);
+            return;
+          }
+          if (seen.has(name)) return;
+          seen.add(name);
+          const inputs = entries.get(name)?.inputs;
+          if (!inputs) fields.add("*");
+          else inputs.forEach((_, input) => collect(input));
         }
-        if (seen.has(key)) return;
-        seen.add(key);
-        const inputs = entries.get(key)?.inputs;
-        if (!inputs) fields.add("*");
-        else inputs.forEach((_, name) => collect(name));
-      }
-      keys.forEach((key) => collect(String(key)));
-      if (stop && fields.size === watched.length && watched.every((k) => fields.has(k))) return;
-      watched = fields.has("*") ? ["*"] : Array.from(fields);
-      stop?.();
-      stop = raw.subscribe(update, watched);
-    }
-    function update(state: S, ctx?: UpdateContext) {
-      if (disposed) return;
-      let next: unknown[];
-      try {
-        next = values();
-      } catch {
-        last = undefined;
-        connect();
-        fn(expose(state), ctx);
-        return;
-      }
-      // Dependencies may have changed even if the derived result stayed equal.
-      connect();
-      if (last && next.every((v, i) => Object.is(last![i], v))) return;
-      last = next;
-      fn(expose(state), ctx);
-    }
-    connect();
-    return () => {
-      disposed = true;
-      stop?.();
+        collect(key);
+        return fields.has("*") ? ["*"] : Array.from(fields);
+      },
+      expose,
+      () => active?.delete(key),
+    );
+    const stop = start(fn);
+    (active ??= new Map()).set(key, start);
+    return stop;
+  }
+  function subscribe(fn: Observer<View>, keys: Dependencies<View>) {
+    if (keys[0] === "*" || !keys.some(has))
+      return raw.subscribe((state, ctx) => fn(expose(state), ctx), keys as Dependencies<S>);
+    if (keys.length === 1) return listen(String(keys[0]), fn);
+
+    // Multiple fields can change in one action. Forward one complete snapshot.
+    let delivered: View | undefined;
+    const once: Observer<View> = (state, ctx) => {
+      if (state === delivered) return;
+      delivered = state;
+      fn(state, ctx);
     };
+    const stops: Array<() => void> = [];
+    const stop = () => stops.forEach((off) => off());
+    try {
+      const plain = keys.filter((key) => !has(key)) as (keyof S)[];
+      if (plain.length) stops.push(raw.subscribe((state, ctx) => once(expose(state), ctx), plain));
+      for (const key of new Set(keys)) if (has(key)) stops.push(listen(String(key), once));
+      return stop;
+    } catch (error) {
+      stop();
+      throw error;
+    }
   }
   return { ...raw, get, subscribe, set: writable(raw.set) };
+}
+
+type Source<S extends Fields> = Pick<Nexus<S, never>, "get" | "subscribe">;
+
+// One upstream observer per active projection. Rewire even on equal outputs.
+function channel<S extends Fields, V, T>(
+  source: Source<S>,
+  read: () => T,
+  dependencies: () => Dependencies<S>,
+  payload: (state: S, result: T) => V,
+  release: () => void,
+  propagateFailure = false,
+) {
+  const listeners = new Map<number, Observer<V>>();
+  let sequence = 0;
+  let stop: (() => void) | undefined;
+  let watched: Dependencies<S> = [];
+  let last: T;
+  let failed = false;
+
+  function connect() {
+    const keys = dependencies();
+    if (stop && keys.length === watched.length && keys.every((key, i) => key === watched[i])) return;
+    stop?.();
+    watched = keys;
+    stop = source.subscribe(update, keys);
+  }
+  function update(state: S, ctx?: UpdateContext) {
+    if (!listeners.size) return;
+    let result: T;
+    try {
+      result = read();
+    } catch (error) {
+      failed = true;
+      connect();
+      // Named fields report failures through their getter.
+      if (propagateFailure) throw error;
+      const value = payload(state, last);
+      for (const listener of Array.from(listeners.values())) listener(value, ctx);
+      return;
+    }
+    connect();
+    if (!failed && Object.is(last, result)) return;
+    last = result;
+    failed = false;
+    const value = payload(state, result);
+    for (const listener of Array.from(listeners.values())) listener(value, ctx);
+  }
+  return (fn: Observer<V>) => {
+    if (!listeners.size) {
+      last = read();
+      failed = false;
+      connect();
+    }
+    const id = ++sequence;
+    listeners.set(id, fn);
+    return () => {
+      if (listeners.delete(id) && !listeners.size) {
+        stop?.();
+        stop = undefined;
+        release();
+      }
+    };
+  };
+}
+
+// Standalone JavaScript API candidate. No keys are added to the source store.
+export function computed<S extends Fields, T>(source: Source<S>, project: (state: Readonly<S>) => T) {
+  let inputs: unknown[] | undefined;
+  let enumerated: WeakSet<S> | undefined;
+  let value: T;
+  let keys: Dependencies<S> = [];
+  let evaluating = false;
+  function get(): T {
+    if (evaluating) throw Error("Computed cycle");
+    const state = source.get();
+    // Keep only selected inputs. Inactive handles must not pin unrelated fields.
+    if (enumerated?.has(state)) return value;
+    if (inputs && keys.every((key, i) => Object.is(inputs![i], state[key]))) return value;
+    evaluating = true;
+    try {
+      const result = track(state, project);
+      keys = result.keys;
+      enumerated = keys[0] === "*" ? new WeakSet([state]) : undefined;
+      inputs = enumerated ? undefined : keys.map((key) => state[key]);
+      return (value = result.value);
+    } catch (error) {
+      keys = ["*"];
+      inputs = undefined;
+      enumerated = undefined;
+      throw error;
+    } finally {
+      evaluating = false;
+    }
+  }
+  let subscribe: ((fn: Observer<T>) => () => void) | undefined;
+  return {
+    get,
+    subscribe(fn: Observer<T>) {
+      subscribe ??= channel(
+        source,
+        get,
+        () => keys,
+        (_, result) => result,
+        () => {
+          subscribe = undefined;
+        },
+        true,
+      );
+      return subscribe(fn);
+    },
+  };
 }
