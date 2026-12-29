@@ -110,3 +110,51 @@ checks live upstream counts every round and samples heap after GC. The size
 script uses Rollup, TypeScript and Terser on ESM consumers targeting ES5 and
 ES2020. It asserts byte equality when the extra export is unused. These are
 consumer bundle measurements, separate from the published package build.
+
+## Declarative API comparison
+
+Run `sh experiments/computed/run.sh --api` in nexus-state. This experiment
+uses its own createNexus wrapper. Public exports and existing stores are unchanged.
+
+```ts
+import { createNexus } from "./declarations";
+import { state, totals } from "./cart";
+
+const cart = createNexus({
+  state,
+  computed: totals,
+  acts: (get, set, computed) => ({
+    increment() {
+      set({ quantity: get("quantity") + 1 });
+      return computed.total.get();
+    },
+  }),
+});
+const { total } = cart.computed;
+const stop = total.subscribe(console.log);
+cart.acts.increment();
+stop();
+```
+
+cart.ts shows a reusable definition with a typed result map. Inline leaf
+calculations infer their return types. For a chain, annotate the definitions
+with Computed<State, Results> so the second argument has known sibling names.
+The second argument holds read-only values. Action factories receive handles
+as the third argument. Subscribe after construction. Handles are created on
+first access and their calculations run on first read or subscription.
+Reusing declarations creates independent caches. Keys shared with raw state
+are rejected. This prototype models a single action factory and fixed keys.
+
+The direct, array, method and tuple modes compare select(store, fn),
+select(fn, [store]), store.select(fn) and select(([a, b]) => ..., [a, b]).
+The tuple retains a second store, with independent commits and fixed keys.
+The method is installed by withSelect for the comparison. The raw and manual
+controls use independent calculations and one fixed distribution list.
+Chain uses three named calculations. createUs includes initial subscriptions.
+Use medians of the three passes. Timings are microseconds and heap is in bytes.
+
+The size comparison isolates each consumer shape. Direct exports the one-source
+implementation alone. Array includes both argument orders and multiple stores.
+Method installs select on every returned instance. Declared exports the wrapper
+that accepts computed even when omitted. DeclaredWithSelect additionally exports
+the standalone selector. These are minified ESM fixtures, not package sizes.

@@ -1,5 +1,6 @@
 import { createNexus } from "../../src/index";
 import { computed, createComputedNexus } from "./index";
+import { createNexus as declare, select, withSelect } from "./declarations";
 import assert from "node:assert/strict";
 if (!global.gc) throw Error("Run with --expose-gc");
 function heap() {
@@ -21,16 +22,67 @@ const project = ({ x }: { x: number }) => {
   return count;
 };
 export function measureStores(previous?: typeof createComputedNexus, old?: typeof computed) {
-  const modes = ["plain", "unused", "raw", "acts", "manual", "computed", "standalone", "diamond"];
+  const modes = process.env.API
+    ? [
+        "plain",
+        "optional",
+        "methodOnly",
+        "unusedField",
+        "raw",
+        "manual",
+        "standalone",
+        "declared",
+        "direct",
+        "array",
+        "method",
+        "tuple",
+        "chain",
+      ]
+    : ["plain", "unused", "raw", "acts", "manual", "computed", "standalone", "diamond"];
   if (previous) modes.push("previous");
   if (old) modes.push("old");
   for (let pass = 0; pass < 3; pass++)
     for (const n of [1, 10, 100]) {
       for (let i = 0; i < modes.length; i++) {
         const mode = modes[(pass + i) % modes.length];
-        if (n !== 1 && (mode === "plain" || mode === "unused")) continue;
+        const inactive = ["plain", "optional", "methodOnly", "unusedField", "unused"].includes(mode);
+        if (n !== 1 && inactive) continue;
         const make = () => {
           const state = { tick: 0, x: 0 };
+          if (mode === "optional") return declare({ state });
+          if (mode === "methodOnly") return withSelect(createNexus({ state }));
+          if (mode === "unusedField") return declare({ state, computed: { value: project } });
+          if (mode === "declared") {
+            const store = declare({ state, computed: { value: project } });
+            for (let j = 0; j < n; j++) store.computed.value.subscribe((value) => consume(value));
+            return store;
+          }
+          if (mode === "chain") {
+            type Values = { base: number; tax: number; total: number };
+            const store = declare({
+              state,
+              computed: {
+                base: project,
+                tax: (_, c: Values) => c.base * 0.1,
+                total: (_, c: Values) => c.base + c.tax,
+              },
+            });
+            for (let j = 0; j < n; j++) store.computed.total.subscribe((value) => consume(value));
+            return store;
+          }
+          if (["direct", "array", "method", "tuple"].includes(mode)) {
+            const store = createNexus({ state });
+            const field =
+              mode === "direct"
+                ? select(store, project)
+                : mode === "array"
+                  ? select(project, [store])
+                  : mode === "method"
+                    ? withSelect(store).select(project)
+                    : select(([a, b]) => project(a) * b.rate, [store, createNexus({ state: { rate: 2 } })]);
+            for (let j = 0; j < n; j++) field.subscribe((value) => consume(value));
+            return Object.assign(store, { field });
+          }
           if (mode === "plain" || mode === "raw") {
             const store = createNexus({ state });
             if (mode === "raw")
@@ -80,7 +132,7 @@ export function measureStores(previous?: typeof createComputedNexus, old?: typeo
           const start = performance.now();
           for (let j = 0; j < count; j++) instance.set({ [key]: 1 + (j % 80) });
           const time = ((performance.now() - start) * 1000) / count;
-          const active = key === "x" && mode !== "plain" && mode !== "unused";
+          const active = key === "x" && !inactive;
           assert.equal(calls, active ? count * (mode === "raw" || mode === "acts" ? n : 1) : 0);
           assert.equal(deliveries, active ? count * n : 0);
           return time;
@@ -93,12 +145,14 @@ export function measureStores(previous?: typeof createComputedNexus, old?: typeo
           change = median("x");
         const size = n === 100 ? 300 : 3000;
         const start = heap();
+        const begin = performance.now();
         const stores = Array.from({ length: size }, make);
+        const createUs = ((performance.now() - begin) * 1000) / size;
         const bytes = (heap() - start) / size;
         assert.equal(stores[0].get("x"), 0);
         stores.length = 0;
         heap();
-        console.log(JSON.stringify({ mode, n, pass, cheap, tick, change, bytes }));
+        console.log(JSON.stringify({ mode, n, pass, cheap, tick, change, createUs, bytes }));
       }
     }
 }
