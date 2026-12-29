@@ -202,7 +202,6 @@ function channel<S extends Fields, V, T>(
   dependencies: () => Dependencies<S>,
   payload: (state: S, result: T) => V,
   release: () => void,
-  propagateFailure = false,
 ) {
   const listeners = new Map<number, Observer<V>>();
   let sequence = 0;
@@ -227,7 +226,6 @@ function channel<S extends Fields, V, T>(
       failed = true;
       connect();
       // Named fields report failures through their getter.
-      if (propagateFailure) throw error;
       const value = payload(state, last);
       for (const listener of Array.from(listeners.values())) listener(value, ctx);
       return;
@@ -257,50 +255,176 @@ function channel<S extends Fields, V, T>(
   };
 }
 
-// Standalone JavaScript API candidate. No keys are added to the source store.
+// A projection records synchronous reads only. Restore the parent in finally,
+// including when a nested read fails.
+type Upstream = {
+  watch: (fn: Observer<unknown>, keys: string[]) => () => void;
+  keys: string[];
+};
+type Graph = Map<object, Upstream>;
+type Projection = {
+  read: () => unknown;
+  collect: (graph: Graph, seen: Set<Projection>) => void;
+};
+let record: ((node: Projection, value: unknown) => void) | undefined;
+// A diamond may reach one node through several paths in a single read.
+let traversal = 0;
+
 export function computed<S extends Fields, T>(source: Source<S>, project: (state: Readonly<S>) => T) {
   let inputs: unknown[] | undefined;
   let enumerated: WeakSet<S> | undefined;
   let value: T;
   let keys: Dependencies<S> = [];
+  let children: Map<Projection, unknown> | undefined;
   let evaluating = false;
-  function get(): T {
+  let checked = -1;
+  let failure: { traversal: number; error: unknown } | undefined;
+  const node: Projection = { read, collect };
+
+  function collect(graph: Graph, seen: Set<Projection>) {
+    if (seen.has(node)) return;
+    seen.add(node);
+    if (keys.length) {
+      let entry = graph.get(source);
+      if (!entry) {
+        entry = { watch: source.subscribe, keys: [] };
+        graph.set(source, entry);
+      }
+      for (const key of keys) {
+        if (key === "*") entry.keys = ["*"];
+        else if (entry.keys[0] !== "*" && !entry.keys.includes(String(key))) entry.keys.push(String(key));
+      }
+    }
+    children?.forEach((_, child) => child.collect(graph, seen));
+  }
+  function read(): T {
     if (evaluating) throw Error("Computed cycle");
+    if (checked === traversal) return value;
+    if (failure?.traversal === traversal) throw failure.error;
+    failure = undefined;
     const state = source.get();
-    // Keep only selected inputs. Inactive handles must not pin unrelated fields.
-    if (enumerated?.has(state)) return value;
-    if (inputs && keys.every((key, i) => Object.is(inputs![i], state[key]))) return value;
+    const parent = record;
     evaluating = true;
     try {
-      const result = track(state, project);
-      keys = result.keys;
-      enumerated = keys[0] === "*" ? new WeakSet([state]) : undefined;
-      inputs = enumerated ? undefined : keys.map((key) => state[key]);
-      return (value = result.value);
+      let valid = enumerated?.has(state) || inputs?.every((input, i) => Object.is(input, state[keys[i]!]));
+      if (valid && children) {
+        for (const [child, previous] of children) {
+          try {
+            if (Object.is(previous, child.read())) continue;
+          } catch {
+            // Let the projection apply its own fallback for a failed child.
+          }
+          valid = false;
+          break;
+        }
+      }
+      if (!valid) {
+        children = undefined;
+        record = (child, input) => {
+          (children ??= new Map()).set(child, input);
+        };
+        const result = track(state, project);
+        keys = result.keys;
+        enumerated = keys[0] === "*" ? new WeakSet([state]) : undefined;
+        inputs = enumerated ? undefined : keys.map((key) => state[key]);
+        value = result.value;
+      }
+      checked = traversal;
+      return value;
     } catch (error) {
+      failure = { traversal, error };
       keys = ["*"];
       inputs = undefined;
       enumerated = undefined;
       throw error;
     } finally {
       evaluating = false;
+      record = parent;
     }
   }
-  let subscribe: ((fn: Observer<T>) => () => void) | undefined;
+  function get(): T {
+    if (!record) {
+      traversal++;
+      return read();
+    }
+    const parent = record;
+    try {
+      const result = read();
+      parent(node, result);
+      return result;
+    } catch (error) {
+      // Preserve the edge so a failed dependency can trigger recovery.
+      parent(node, Symbol());
+      throw error;
+    }
+  }
+
+  let sequence = 0;
+  let listeners: Map<number, Observer<T>> | undefined;
+  let errors: Map<number, Observer<unknown>> | undefined;
+  let connected: Map<object, { keys: string[]; off: () => void }> | undefined;
+  let last: T | undefined;
+  let failed = false;
+
+  function connect() {
+    const graph: Graph = new Map();
+    collect(graph, new Set());
+    connected ??= new Map();
+    connected.forEach(({ keys, off }, store) => {
+      const next = graph.get(store)?.keys;
+      if (next && keys.length === next.length && keys.every((k) => next.includes(k))) {
+        graph.delete(store);
+      } else {
+        off();
+        connected!.delete(store);
+      }
+    });
+    graph.forEach(({ keys, watch }, store) => {
+      connected!.set(store, { keys, off: watch(update, keys) });
+    });
+  }
+  function deliver<V>(fn: Observer<V>, data: V, ctx?: UpdateContext) {
+    try {
+      fn(data, ctx);
+    } catch (error) {
+      console.error(error);
+    }
+  }
+  function refresh(ctx?: UpdateContext, initial = false) {
+    try {
+      const result = get();
+      connect();
+      const changed = failed || !Object.is(last, result);
+      failed = false;
+      last = result;
+      if (changed && !initial) Array.from(listeners!.values()).forEach((fn) => deliver(fn, result, ctx));
+    } catch (error) {
+      failed = true;
+      connect();
+      if ((errors?.size ?? 0) < listeners!.size) console.error(error);
+      if (errors) Array.from(errors.values()).forEach((fn) => deliver(fn, error, ctx));
+    }
+  }
+  function update(_: unknown, ctx?: UpdateContext) {
+    if (listeners?.size) refresh(ctx);
+  }
   return {
     get,
-    subscribe(fn: Observer<T>) {
-      subscribe ??= channel(
-        source,
-        get,
-        () => keys,
-        (_, result) => result,
-        () => {
-          subscribe = undefined;
-        },
-        true,
-      );
-      return subscribe(fn);
+    subscribe(next: Observer<T>, error?: Observer<unknown>) {
+      const id = ++sequence;
+      (listeners ??= new Map()).set(id, next);
+      if (error) (errors ??= new Map()).set(id, error);
+      if (listeners.size === 1) refresh(undefined, true);
+      return () => {
+        errors?.delete(id);
+        if (listeners?.delete(id) && !listeners.size) {
+          last = undefined;
+          errors = undefined;
+          connected?.forEach((entry) => entry.off());
+          connected = undefined;
+          listeners = undefined;
+        }
+      };
     },
   };
 }

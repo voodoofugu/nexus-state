@@ -1,7 +1,7 @@
 # Shared derived fields experiment
 
 Run `sh experiments/computed/run.sh` from the repository root. This module is outside
-the package exports. The two API candidates share the same lazy subscription mechanism.
+the package exports. Both candidates subscribe lazily. Only the standalone variant tracks nested handle reads.
 
 ## Standalone JavaScript handle
 
@@ -22,10 +22,31 @@ Reading is lazy and opens no subscription. The first listener establishes the
 baseline without firing. The last unsubscribe releases the upstream subscription.
 Subsequent reads validate the saved inputs. No field is added to the source state.
 
-Only reads of the supplied state are tracked. Reading another standalone handle
-inside a projection does not establish a dependency on it. During notification,
-a standalone projection error propagates synchronously through the write and can
-interrupt subsequent observers. Error delivery is still an open API question.
+A synchronous projection may read other handles from this module, including
+handles backed by another store. Only reads through the supplied state and
+nested handle.get() calls are tracked. Raw store.get() in a closure is invisible.
+
+```ts
+const discount = createNexus({ state: { amount: 5 } });
+const due = computed(discount, s => total.get() - s.amount);
+const off = due.subscribe(value => render(value), error => showError(error));
+```
+
+Each active root subscribes once per source store, using the union of keys
+read along active branches. A synchronous action batches writes in one store.
+Separate stores commit independently. Keep projections pure and synchronous.
+The collector is scoped to one module instance and restored after each read.
+
+Direct reads throw. A failed subscription calculation calls the optional
+second callback, including on initial subscription. Missing error handlers
+and exceptions in observers are reported to console.error. Other observers
+still run. Failures temporarily watch all keys in affected stores for recovery.
+A successful retry delivers the value even if equal to the last good result.
+
+Use a pure function or an action for occasional reads. A single subscription
+with explicit keys can distribute one result efficiently to fixed consumers.
+Dynamic branches, independent subscribers and shared expensive intermediate
+results are the cases where automated tracking is worth measuring.
 
 ## Named fields experiment
 
@@ -71,14 +92,21 @@ tick and change are microseconds per unrelated and relevant write. bytes estimat
 retained JS heap per store including subscriptions after forced GC. Each pass checks
 the actual calculation count. Use medians across the three passes.
 
-Run `sh experiments/computed/run.sh --compare` with commit fb17946 available
-locally to include the original implementation under the same harness. The
-previous and computed modes compare named fields before and after sharing.
-standalone uses the handle above. raw runs the same calculation in each
-listener. The harness asserts both calculation counts and delivery counts.
-The standalone memory sample retains the handle alongside its store.
+Run `sh experiments/computed/run.sh --compare` with commits fb17946 and
+9535e98 available locally. The harness asserts calculation and delivery counts
+for both x + 1 and a scan of 10,000 numbers. Subscribers are independent except
+in manual, where one fixed subscription distributes the result to a fixed array.
 
-Named fields share one upstream observer per active field. Multi-key listeners
-deduplicate notifications by snapshot. Each standalone handle owns one upstream
-observer while active. Both variants rewire changed dependencies even if the
-projected value stays equal. The first listener pays the fixed bookkeeping cost.
+| Mode | Work |
+| --- | --- |
+| raw, acts | Recompute in every listener directly or via an action |
+| manual | One action call and explicit distribution per update |
+| previous, computed | Named fields before and after shared subscriptions |
+| old, standalone | Standalone handle before and after nested dependency support |
+| diamond | One expensive result shared by two branches feeding one subscriber group |
+
+The comparison includes a million subscribe/unsubscribe pairs after warmup,
+checks live upstream counts every round and samples heap after GC. The size
+script uses Rollup, TypeScript and Terser on ESM consumers targeting ES5 and
+ES2020. It asserts byte equality when the extra export is unused. These are
+consumer bundle measurements, separate from the published package build.
