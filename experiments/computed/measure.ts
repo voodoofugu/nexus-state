@@ -1,6 +1,9 @@
 import { createNexus } from "../../src/index";
 import { computed, createComputedNexus } from "./index";
 import { createNexus as declare, select, withSelect } from "./declarations";
+import { createNexus as entry } from "./computed-entry";
+import { createNexus as optional, createComputed } from "./optional";
+import { createModel } from "./model";
 import assert from "node:assert/strict";
 if (!global.gc) throw Error("Run with --expose-gc");
 function heap() {
@@ -22,33 +25,79 @@ const project = ({ x }: { x: number }) => {
   return count;
 };
 export function measureStores(previous?: typeof createComputedNexus, old?: typeof computed) {
-  const modes = process.env.API
+  const modes = process.env.DELIVERY
     ? [
         "plain",
         "optional",
-        "methodOnly",
-        "unusedField",
+        "helperPlain",
         "raw",
-        "manual",
-        "standalone",
         "declared",
-        "direct",
-        "array",
-        "method",
-        "tuple",
+        "entry",
+        "helper",
+        "methods",
+        "dependencies",
         "chain",
       ]
-    : ["plain", "unused", "raw", "acts", "manual", "computed", "standalone", "diamond"];
+    : process.env.API
+      ? [
+          "plain",
+          "optional",
+          "methodOnly",
+          "unusedField",
+          "raw",
+          "manual",
+          "standalone",
+          "declared",
+          "direct",
+          "array",
+          "method",
+          "tuple",
+          "chain",
+        ]
+      : ["plain", "unused", "raw", "acts", "manual", "computed", "standalone", "diamond"];
   if (previous) modes.push("previous");
   if (old) modes.push("old");
   for (let pass = 0; pass < 3; pass++)
     for (const n of [1, 10, 100]) {
       for (let i = 0; i < modes.length; i++) {
         const mode = modes[(pass + i) % modes.length];
-        const inactive = ["plain", "optional", "methodOnly", "unusedField", "unused"].includes(mode);
+        const inactive = ["plain", "helperPlain", "optional", "methodOnly", "unusedField", "unused"].includes(
+          mode,
+        );
         if (n !== 1 && inactive) continue;
         const make = () => {
           const state = { tick: 0, x: 0 };
+          if (mode === "helperPlain") return optional({ state });
+          if (mode === "helper" || mode === "entry" || mode === "methods" || mode === "dependencies") {
+            const store =
+              mode === "helper"
+                ? optional({
+                    state,
+                    computed: createComputed<typeof state, { value: number }>({ value: project }),
+                  })
+                : mode === "entry"
+                  ? entry({ state, computed: { value: project } })
+                  : mode === "methods"
+                    ? createModel({
+                        state,
+                        computed: {
+                          value() {
+                            return project(this.state);
+                          },
+                        },
+                      })
+                    : createModel({
+                        state,
+                        dependencies: { currency: createNexus({ state: { rate: 2 } }) },
+                        computed: {
+                          value() {
+                            return project(this.state) * this.dependencies.currency.rate;
+                          },
+                        },
+                      });
+            for (let j = 0; j < n; j++) store.computed.value.subscribe((value) => consume(value));
+            return store;
+          }
           if (mode === "optional") return declare({ state });
           if (mode === "methodOnly") return withSelect(createNexus({ state }));
           if (mode === "unusedField") return declare({ state, computed: { value: project } });

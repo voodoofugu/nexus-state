@@ -35,13 +35,21 @@ export function createNexus<S extends Fields, D extends Fields, A extends Fields
 }) {
   if (!options.computed) return core(options as { state: S });
 
+  return instantiate(options.state, options.computed, options.acts);
+}
+
+export function instantiate<S extends Fields, D extends Fields, A extends Fields>(
+  state: S,
+  definitions: Computed<S, D>,
+  factory?: (this: A, get: Getter<S>, set: Setter<S>, computed: Handles<D>) => A,
+) {
   const handles = Object.create(null) as Handles<D>;
   const values = Object.create(null) as D;
-  const definitions = options.computed;
+
   let source: Source<S>;
 
   for (const key of Object.keys(definitions)) {
-    if (key in options.state || key === "*") throw Error("Conflicting computed field " + key);
+    if (key in state || key === "*") throw Error("Conflicting computed field " + key);
     const project = definitions[key]!;
     Object.defineProperty(handles, key, {
       enumerable: true,
@@ -55,10 +63,10 @@ export function createNexus<S extends Fields, D extends Fields, A extends Fields
     Object.defineProperty(values, key, { get: () => handles[key]!.get(), enumerable: true });
   }
   const store = core<S, A>({
-    state: options.state,
-    acts(get, set) {
+    state,
+    acts(this: A, get, set) {
       source = { get, subscribe: (fn, keys) => store.subscribe(fn, keys) };
-      return options.acts?.(get, set, handles) ?? ({} as A);
+      return factory?.call(this, get, set, handles) ?? ({} as A);
     },
   });
   // JS callers can pass arbitrary keys even though Setter<S> rejects them in TS.

@@ -158,3 +158,51 @@ implementation alone. Array includes both argument orders and multiple stores.
 Method installs select on every returned instance. Declared exports the wrapper
 that accepts computed even when omitted. DeclaredWithSelect additionally exports
 the standalone selector. These are minified ESM fixtures, not package sizes.
+
+## Delivery, inference and multiple stores
+
+Run `sh experiments/computed/run.sh --delivery`. No package export changes
+are required. The fixtures compare three ways of offering named fields.
+
+- **declared** makes every createNexus import include the graph.
+- **entry** models a separate computed entry with the same object syntax.
+  Its active implementation is byte-identical to declared. The existing base
+  entry stays untouched. No subpath has been published.
+- **helper** passes a createComputed(definitions) extension to an optional
+  factory. The factory can omit the graph when the helper is not imported.
+  helperPlain measures the remaining dispatch code. Existing createActs
+  slices can be composed as an array. They still receive get and set.
+  Inline factories additionally receive the computed handles.
+
+The graph and cache are shared across these experiments. Single-digit
+differences in timing between identical builds illustrate measurement noise.
+plain, optional and helperPlain contain no declared fields. entry and declared
+use the same factory. methods tests contextual typing. dependencies includes
+the cost of a second store. The dependency case measures writes to the primary
+store. Tests also cover changes to the secondary store and branch switching.
+
+The method experiment uses TypeScript ThisType to infer sibling outputs even
+when a computation references another one. The signature is different from the
+arrow form, which still needs a result map for chains. See helpers-check.ts
+for positive and negative type checks. Function bodies must be synchronous.
+The method prototype validates callable definitions at runtime.
+
+```ts
+const checkout = createModel({
+  state: { quantity: 2 },
+  dependencies: { cart, currency },
+  computed: {
+    subtotal() {
+      return this.dependencies.cart.price * this.state.quantity;
+    },
+    total() {
+      return this.computed.subtotal * this.dependencies.currency.rate;
+    },
+  },
+});
+```
+
+Dependency names keep keys from different stores separate. Each dependency
+exposes both raw and derived values read-only. Only values read on the active
+branch are tracked. Updates from different stores commit independently.
+No public selector is needed for this path.
