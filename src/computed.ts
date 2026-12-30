@@ -76,9 +76,6 @@ export function createComputed<S extends RecordAny, C>(
   state: S,
   methods: C & ThisType<Context<S, Results<C>, {}>>
 ): Computed<S, Results<C>>;
-export function createComputed<
-  const C extends readonly Record<string, (...args: never[]) => unknown>[],
->(definitions: C): C;
 export function createComputed<S, D, R extends StoreDependencies = {}>(
   definitions: Computed<S, D, R>
 ): Computed<S, D, R>;

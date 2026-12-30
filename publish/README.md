@@ -63,7 +63,7 @@ React is an **optional** peer dependency — only needed if you import
 | `nexus-state/devtools` | `devtools` (Redux DevTools adapter)    | —            |
 
 ```js
-import { createNexus, createActs, persist } from "nexus-state";
+import { createNexus, createActs, createComputed, persist } from "nexus-state";
 import { createReactNexus } from "nexus-state/react";
 import { devtools } from "nexus-state/devtools";
 ```
@@ -194,7 +194,7 @@ createNexus<MyState, MyActions>({ ... });
 
 <h2></h2>
 
-<details><summary><b><code>computed</code> and <code>createComputed</code></b></summary><br><ul><div>
+<details><summary><b><code>computed</code></b></summary><br><ul><div>
 
 Declare read-only calculations alongside state. A handle is created on first
 access and its calculation runs on first read or subscription. Use a simple
@@ -235,6 +235,94 @@ Arrows receive `(state, computed, dependencies)`. Methods also have
 in the same object. Inside a formula the other fields are values. Inside an
 action the third argument provides handles with `get()` and `subscribe()`.
 
+**Other stores**
+
+```js
+const currency = createNexus({ state: { rate: 1.2 } });
+const order = createNexus({
+  state: { convert: true },
+  dependencies: { cart, currency },
+  computed: {
+    due: (s, _, deps) =>
+      deps.cart.total * (s.convert ? deps.currency.rate : 1),
+  },
+});
+
+const stopDue = order.computed.due.subscribe(console.log);
+currency.set({ rate: 1.5 }); // updates due
+order.set({ convert: false }); // stops watching the rate
+currency.set({ rate: 2 }); // no notification
+stopDue();
+```
+
+Each named dependency exposes its raw and computed values. For typed external
+definitions use `Computed<State, Results, typeof dependencies>`. Read through
+these arguments to track changes. Raw calls to another store's `get()` inside
+a closure are invisible to tracking. Keep calculations synchronous and pure,
+use immutable updates, and keep the set of state keys fixed.
+
+A subscription establishes the initial value without calling the listener.
+It follows active branches, compares results with `Object.is` and releases
+upstream subscriptions when its last listener leaves. The cached result stays
+available for later reads. Synchronous writes within one action deliver one
+final notification per changed result. Separate stores commit independently.
+
+Direct reads throw on errors, including cycles. Use
+`total.subscribe(onValue, onError)` to handle calculation failures during
+subscription. Unhandled failures and observer exceptions go to
+`console.error`. A successful retry delivers the recovered value.
+
+`createReactNexus` also accepts computed definitions. With React 18 or later
+use `useSyncExternalStore(total.subscribe, total.get, total.get)` inside a
+component for a reactive read. The store's existing `useSelector` reads raw state.
+
+</div></ul></details>
+
+<details><summary><b><code>createComputed</code></b></summary><br><ul><div>
+<b>Description:</b><em><br>
+Defines one reusable group of calculations. Pass a group directly to
+<code>computed</code> or combine groups in an array when creating the store.
+Each group can read fields from another group in the same store.
+</em><br>
+<b>Parameters:</b><em><br>
+<ul>
+  <li><code>definitions</code> contains the named formulas.</li>
+  <li>Optionally pass a state sample before the definitions for TypeScript method inference.</li>
+</ul>
+</em><br>
+<b>Example:</b>
+
+```js
+import { createNexus, createComputed, createActs } from "nexus-state";
+
+const state = { price: 100, quantity: 2, discount: 0.1 };
+const prices = createComputed({
+  subtotal: s => s.price * s.quantity,
+});
+const discounts = createComputed({
+  discountAmount: (s, fields) => fields.subtotal * s.discount,
+  total() {
+    return this.computed.subtotal - this.computed.discountAmount;
+  },
+});
+const checkout = createActs((get, set) => ({
+  add() { set({ quantity: get("quantity") + 1 }); },
+}));
+const payment = createActs((get, set, fields) => ({
+  amount() { return fields.total.get(); },
+}));
+
+const cart = createNexus({
+  state,
+  computed: [prices, discounts],
+  acts: [checkout, payment],
+});
+
+cart.acts.amount(); // 180
+cart.acts.add();
+cart.acts.amount(); // 270
+```
+
 **TypeScript and reusable slices**
 
 For a chain of methods, pass a state sample to `createComputed` to infer
@@ -261,8 +349,7 @@ const cart = createNexus({ state, computed: [amounts, labels], acts: [checkout] 
 cart.acts.checkout(); // 180
 ```
 
-Pass a single object, an array of slices, or a reusable group from
-`createComputed([amounts, labels])`. Duplicate keys, names already present in
+Duplicate keys, names already present in
 state and the wildcard key are rejected. Only raw fields participate in
 `get()`, `set()`, `reset()` and persistence. Use `cart.computed.total` for
 a derived field.
@@ -281,41 +368,6 @@ export const amounts: Computed<State, Results> = {
 };
 ```
 
-**Other stores**
-
-```js
-const currency = createNexus({ state: { rate: 1.2 } });
-const checkout = createNexus({
-  state: { convert: true },
-  dependencies: { cart, currency },
-  computed: {
-    due: (s, _, deps) =>
-      deps.cart.total * (s.convert ? deps.currency.rate : 1),
-  },
-});
-```
-
-Each named dependency exposes its raw and computed values. For typed external
-definitions use `Computed<State, Results, typeof dependencies>`. Read through
-these arguments to track changes. Raw calls to another store's `get()` inside
-a closure are invisible to tracking. Keep calculations synchronous and pure,
-use immutable updates, and keep the set of state keys fixed.
-
-A subscription establishes the initial value without calling the listener.
-It follows active branches, compares results with `Object.is` and releases
-upstream subscriptions when its last listener leaves. The cached result stays
-available for later reads. Synchronous writes within one action deliver one
-final notification per changed result. Separate stores commit independently.
-
-Direct reads throw on errors, including cycles. Use
-`total.subscribe(onValue, onError)` to handle calculation failures during
-subscription. Unhandled failures and observer exceptions go to
-`console.error`. A successful retry delivers the recovered value.
-
-`createReactNexus` also accepts computed definitions. With React 18 or later
-use `useSyncExternalStore(total.subscribe, total.get, total.get)` inside a
-component for a reactive read. The store's existing `useSelector` reads raw state.
-
 </div></ul></details>
 
 <details><summary><b><code>createActs</code></b></summary><br><ul><div>
@@ -325,7 +377,7 @@ directly to <code>acts</code>, or pass several slices as an array.<br>
 </em><br>
 <b>Parameters:</b><em><br>
 <ul>
-  <li><code>create</code>: function that receives <code>get</code> and <code>set</code>, with <code>this</code> bound to the full acts object.</li>
+  <li><code>create</code>: function that receives <code>get</code> and <code>set</code>. Stores with computed fields also pass their handles as the third argument, with <code>this</code> bound to the full acts object.</li>
 </ul>
 </em><br>
 <b>Example:</b>

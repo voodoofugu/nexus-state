@@ -398,7 +398,6 @@ type ComputedOptions<S, C, R, A> = {
 };
 /** Group definitions into a reusable slice. The two-argument form infers sibling method results. */
 declare function createComputed<S extends RecordAny, C>(state: S, methods: C & ThisType<Context<S, Results<C>, {}>>): Computed<S, Results<C>>;
-declare function createComputed<const C extends readonly Record<string, (...args: never[]) => unknown>[]>(definitions: C): C;
 declare function createComputed<S, D, R extends StoreDependencies = {}>(definitions: Computed<S, D, R>): Computed<S, D, R>;
 
 /**---

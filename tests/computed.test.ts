@@ -122,7 +122,7 @@ it("prevents stale notifications after nested writes", () => {
 it("checks duplicate keys and guards cycles", () => {
   type Cycle = { a: number; b: number };
   const pair = createComputed<typeof state, Cycle>({ a: (_, c) => c.b, b: (_, c) => c.a });
-  const model = createNexus({ state, computed: createComputed([pair]) });
+  const model = createNexus({ state, computed: [pair] });
   expect(() => model.computed.a.get()).toThrow(/cycle/);
   // @ts-expect-error fields cannot shadow state
   expect(() => createNexus({ state, computed: { price: () => 1 } })).toThrow(/Conflicting/);
@@ -160,4 +160,28 @@ it("tracks a diamond once, detaches inactive dependencies and preserves shared v
   expect(cb.mock.calls.map(([n]) => n)).toEqual([14, 21, 33, 11]);
   expect(calculate).toHaveBeenCalledTimes(2);
   stop();
+});
+
+it("resolves fields and actions across independent groups in either order", () => {
+  type Fields = Computed<typeof state, Amounts>;
+  type Actions = { add(): void; amount(): number };
+  const prices = createComputed<typeof state, Pick<Amounts, "subtotal">>({
+    subtotal: s => s.price * s.qty,
+  });
+  const discounts: Pick<Fields, "total"> = {
+    total() {
+      return this.computed.subtotal * (1 - this.state.discount);
+    },
+  };
+  const checkout = createActs<typeof state, Actions>((get, set) => ({
+    add() { set({ qty: get("qty") + 1 }); },
+  }));
+  const payment = createActs<typeof state, Actions, Amounts>((_, __, fields) => ({
+    amount() { return fields.total.get(); },
+  }));
+  const first = createNexus({ state, computed: [prices, discounts], acts: [checkout, payment] });
+  const second = createNexus({ state, computed: [discounts, prices], acts: [payment, checkout] });
+  first.acts.add();
+  expect(first.acts.amount()).toBe(270);
+  expect(second.acts.amount()).toBe(180);
 });

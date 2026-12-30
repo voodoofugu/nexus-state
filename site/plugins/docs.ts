@@ -18,6 +18,7 @@ const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../../src");
 const PUBLIC = new Set([
   "createNexus",
   "createActs",
+  "createComputed",
   "persist",
   "createReactNexus",
   "devtools",
@@ -31,6 +32,7 @@ const FILES = [
   "types/core.ts",
   "nexus-core.ts",
   "createActs.ts",
+  "computed.ts",
   "persist.ts",
   "nexus-react.ts",
   "devtools.ts",

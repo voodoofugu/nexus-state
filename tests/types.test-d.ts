@@ -151,6 +151,6 @@ const oldSlice = createActs((get, set) => ({
 createNexus({ state: { count: 1 }, acts: [oldSlice] });
 
 const labels = createComputed(prices, { label: (s: typeof prices) => String(s.quantity) });
-const grouped = createComputed([priceFields, labels]);
+const grouped = [priceFields, labels] as const;
 const groupedStore = createNexus({ state: prices, computed: grouped });
 const label: string = groupedStore.computed.label.get();
