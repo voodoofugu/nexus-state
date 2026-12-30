@@ -22,21 +22,18 @@ first-class TypeScript inference.
 
 **What makes it different:**
 
-- **Traceable state.** Every update carries a `context` describing where it came
-  from (`"server"`, `"storage"`, `"reset"`, or your own). That context flows
-  through both middleware **and** subscribers — so persistence, sync, and
-  devtools can tell a user action from a hydration without guessing.
-- **Key-level subscriptions.** Subscribers listen to specific keys, so an update
-  only notifies what actually depends on it — no selector is re-run for
-  components that didn't change.
+- **Traceable state.** Pass a source such as `"server"` to `set` so middleware
+  and subscribers can identify the update. Synchronous actions supply their
+  own name by default.
+- **Key-level subscriptions.** Watch individual state keys. React selectors
+  automatically track the top-level keys they read.
 - **Optional React.** The core has zero dependencies and no React. Persistence is
   available from the main entry point; React hooks live behind a separate entry
   point you opt into.
 - **Inference-first types.** State and actions are inferred from your config —
   you rarely write a generic by hand.
-
-The API is settled as of 4.0.0: the surface is what it is meant to be, and no
-further additions are planned. Anything breaking would arrive as a new major.
+- **Computed fields.** Share lazy calculations across actions, subscribers and
+  named stores using the same core entry point.
 
 <h2></h2>
 
@@ -54,17 +51,17 @@ same material with search, an API tree and live navigation.
 npm install nexus-state
 ```
 
-React is an **optional** peer dependency — only needed if you import
-`nexus-state/react`.
+React is an **optional** peer dependency. The hooks in `nexus-state/react`
+use `useSyncExternalStore`, available in React 18 and 19.
 
 | Import                 | Contents                               | Needs        |
 | ---------------------- | -------------------------------------- | ------------ |
-| `nexus-state`          | `createNexus`, `createActs`, `persist` | —            |
+| `nexus-state`          | `createNexus`, `createActs`, `createComputed`, `persist` | —            |
 | `nexus-state/react`    | `createReactNexus`                     | react (peer) |
 | `nexus-state/devtools` | `devtools` (Redux DevTools adapter)    | —            |
 
 ```js
-import { createNexus, createActs, persist } from "nexus-state";
+import { createNexus, createActs, createComputed, persist } from "nexus-state";
 import { createReactNexus } from "nexus-state/react";
 import { devtools } from "nexus-state/devtools";
 ```
@@ -135,7 +132,7 @@ creates a new framework-agnostic store (**nexus**) instance.<br>
 </em><br>
 <b>Parameters:</b><em><br>
 <ul>
-  <li><code>options</code>: object with <code>state</code> and optional <code>acts</code>.</li>
+  <li><code>options</code>: object with <code>state</code> and optional <code>acts</code>, <code>computed</code> and <code>deps</code>.</li>
 </ul>
 </em><br>
 <b>Example:</b>
@@ -195,6 +192,238 @@ createNexus<MyState, MyActions>({ ... });
 
 <h2></h2>
 
+<details><summary><b><code>computed</code></b></summary><br><ul><div>
+
+Declare read-only calculations alongside state. A handle is created on first
+access and its calculation runs on first read or subscription. Use a simple
+function for occasional cheap reads. Share a field when several consumers need
+the same expensive calculation.
+
+```js
+import { createNexus } from "nexus-state";
+
+const cart = createNexus({
+  state: { price: 100, quantity: 2, discount: 0.1 },
+  computed: {
+    subtotal: state => state.price * state.quantity,
+    discountAmount: (state, computed) => computed.subtotal * state.discount,
+    total() {
+      return this.computed.subtotal - this.computed.discountAmount;
+    },
+  },
+  acts: (get, set, computed) => ({
+    increment() {
+      set({ quantity: get("quantity") + 1 });
+      return computed.total.get();
+    },
+  }),
+});
+
+const { total } = cart.computed;
+total.get(); // 180
+const stop = total.subscribe((value, context) => {
+  console.log(value, context?.source);
+});
+cart.acts.increment(); // logs 270 and "increment"
+stop();
+```
+
+Formulas receive `(state, computed, deps)`. Methods also have
+`this.state`, `this.computed` and `this.deps`. Both styles can appear
+in the same object. A formula reads `computed.total` as a value. The action
+factory receives handles as its third argument, so an action calls
+`computed.total.get()` to read the current value.
+
+A subscription establishes the initial value without calling the listener.
+It follows active branches, compares results with `Object.is` and releases
+upstream subscriptions when its last listener leaves. The cached result stays
+available for later reads. Synchronous writes within one action deliver one
+final notification per changed result. Separate stores commit independently.
+
+Direct reads throw on errors, including cycles. Use
+`total.subscribe(onValue, onError)` to handle calculation failures during
+subscription. Unhandled failures and observer exceptions go to
+`console.error`. A successful retry delivers the recovered value.
+
+Both `createNexus` and `createReactNexus` expose the same computed handles.
+The store hooks `use` and `useSelector` read raw state. To subscribe to the
+`total` handle from the cart above, use React's `useSyncExternalStore`.
+
+```jsx
+import { useSyncExternalStore } from "react";
+
+function CartTotal() {
+  const amount = useSyncExternalStore(total.subscribe, total.get, total.get);
+  return <output>{amount}</output>;
+}
+```
+
+</div></ul></details>
+
+<details><summary><b><code>deps</code></b></summary><br><ul><div>
+
+Name the stores that a calculation or action needs. A formula tracks only
+the values it reads, including computed values from another store.
+
+```js
+import { createNexus } from "nexus-state";
+
+const cart = createNexus({
+  state: { subtotal: 200 },
+  computed: { total: s => s.subtotal * 0.9 },
+});
+const currency = createNexus({ state: { rate: 1.2 } });
+const deps = { cart, currency };
+const order = createNexus({
+  state: { convert: true },
+  deps,
+  computed: {
+    due: (s, _, deps) =>
+      deps.cart.total * (s.convert ? deps.currency.rate : 1),
+  },
+  acts: (get, set, computed, deps) => ({
+    quote: () => computed.due.get(),
+    rate: () => deps.currency.rate,
+    subtotal() { return this.deps.cart.subtotal; },
+  }),
+});
+
+const stopDue = order.computed.due.subscribe(console.log);
+currency.set({ rate: 1.5 }); // updates due
+order.set({ convert: false }); // stops watching the rate
+currency.set({ rate: 2 }); // no notification
+stopDue();
+```
+
+Use `deps` with or without local computed fields. The fourth action factory
+argument exposes current values. Read them inside the action to see later
+changes. Methods can also read `this.deps`. The name `deps` is reserved on
+the actions object when dependencies are configured. TypeScript rejects
+a conflicting action. JavaScript throws `nexus-state: [RESERVED_ACTION]`.
+Library errors have `name === "nexus-state"` and a stable `code` such as
+`COMPUTED_CONFLICT`, `INVALID_COMPUTED`, `READ_ONLY_COMPUTED` or
+`COMPUTED_CYCLE`. User exceptions keep their original identity.
+
+In TypeScript, use `Computed<State, Results, typeof deps>` for reusable formulas
+and `createActs<State, Actions, Results, typeof deps>` for action slices.
+Use `{}` for `Results` when the store has no local computed fields.
+
+Read raw and computed values through `deps` to track changes in a formula.
+Direct calls to another store's `get()` inside
+a closure are invisible to tracking. Keep calculations synchronous and pure,
+use immutable updates, and keep the set of state keys fixed.
+
+An action can also read a dependency without a local formula.
+
+```js
+const checkout = createNexus({
+  state: { paid: false },
+  deps: { cart },
+  acts: (_, set, __, deps) => ({
+    pay() {
+      const amount = deps.cart.total;
+      set({ paid: true });
+      return amount;
+    },
+  }),
+});
+checkout.acts.pay(); // 180
+```
+
+</div></ul></details>
+
+<details><summary><b><code>createComputed</code></b></summary><br><ul><div>
+<b>Description:</b><em><br>
+defines one reusable group of calculations. Pass a group directly to
+<code>computed</code> or combine groups in an array when creating the store.
+Each group can read fields from another group in the same store.
+</em><br>
+<b>Parameters:</b><em><br>
+<ul>
+  <li><code>state</code>: optional first argument that helps TypeScript infer the state type in methods.</li>
+  <li><code>definitions</code>: object of named formulas.</li>
+</ul>
+</em><br>
+<b>Example:</b>
+
+```js
+import { createNexus, createComputed, createActs } from "nexus-state";
+
+const state = { price: 100, quantity: 2, discount: 0.1 };
+const prices = createComputed({
+  subtotal: s => s.price * s.quantity,
+});
+const discounts = createComputed({
+  discountAmount: (s, fields) => fields.subtotal * s.discount,
+  total() {
+    return this.computed.subtotal - this.computed.discountAmount;
+  },
+});
+const checkout = createActs((get, set) => ({
+  add() { set({ quantity: get("quantity") + 1 }); },
+}));
+const payment = createActs((get, set, fields) => ({
+  amount() { return fields.total.get(); },
+}));
+
+const cart = createNexus({
+  state,
+  computed: [prices, discounts],
+  acts: [checkout, payment],
+});
+
+cart.acts.amount(); // 180
+cart.acts.add();
+cart.acts.amount(); // 270
+```
+
+**TypeScript and reusable slices**
+
+For a chain of methods, pass a state sample to `createComputed` to infer
+sibling results with TypeScript's `ThisType`. Enable `strict` or
+`noImplicitThis`. The sample supplies types only. Each store reads its own
+current state and owns an independent cache.
+
+```ts
+import { createActs, createComputed, createNexus } from "nexus-state";
+
+const state = { price: 100, quantity: 2 };
+const amounts = createComputed(state, {
+  subtotal() { return this.state.price * this.state.quantity; },
+  total() { return this.computed.subtotal * 0.9; },
+});
+const labels = createComputed<typeof state, { label: string }>({
+  label: s => String(s.quantity),
+});
+type Actions = { checkout(): number };
+const checkout = createActs<typeof state, Actions, { total: number }>(
+  (_, __, computed) => ({ checkout: () => computed.total.get() }),
+);
+const cart = createNexus({ state, computed: [amounts, labels], acts: [checkout] });
+cart.acts.checkout(); // 180
+```
+
+Duplicate keys, names already present in
+state and the wildcard key are rejected. Only raw fields participate in
+`get()`, `set()`, `reset()` and persistence. Use `cart.computed.total` for
+a derived field.
+
+For an arrow chain or mixed definitions, use an explicit result map so that
+TypeScript knows the sibling names and types.
+
+```ts
+import type { Computed } from "nexus-state";
+
+type State = { price: number; quantity: number };
+type Results = { subtotal: number; total: number };
+export const amounts: Computed<State, Results> = {
+  subtotal: s => s.price * s.quantity,
+  total: (_, c) => c.subtotal * 0.9,
+};
+```
+
+</div></ul></details>
+
 <details><summary><b><code>createActs</code></b></summary><br><ul><div>
 <b>Description:</b><em><br>
 creates a reusable action slice — useful for code splitting. Pass one slice
@@ -202,7 +431,7 @@ directly to <code>acts</code>, or pass several slices as an array.<br>
 </em><br>
 <b>Parameters:</b><em><br>
 <ul>
-  <li><code>create</code>: function that receives <code>get</code> and <code>set</code>, with <code>this</code> bound to the full acts object.</li>
+  <li><code>create</code>: function that receives <code>get</code> and <code>set</code>. The third argument provides computed handles and the fourth provides <code>deps</code> when configured. Methods use the full acts object as <code>this</code>.</li>
 </ul>
 </em><br>
 <b>Example:</b>
@@ -254,12 +483,11 @@ const counterActs = createActs<MyState, MyActions>(function (get, set) {
 
 <details><summary><b><code>persist</code></b></summary><br><ul><div>
 <b>Description:</b><em><br>
-syncs a nexus with persistent storage. Hydration is tagged with
-<code>source: "storage"</code>, and the write-back skips updates carrying that
-source — so loading from disk never echoes back to disk. Returns a function that
-stops persisting.<br>
-The helper is named <code>persist</code> because that is the user intent. The
-storage adapter itself is synchronous and string-based: it works with
+syncs a nexus with persistent storage. Hydration sets
+<code>source: "storage"</code> and a private marker in <code>meta</code>.
+The marker prevents writing the loaded state back to storage. User updates
+with the same source still persist. The returned function stops persistence.<br>
+The storage adapter is synchronous and string-based. It works with
 <code>localStorage</code>, <code>sessionStorage</code>, or a custom object that
 implements <code>getItem</code>, <code>setItem</code> and
 <code>removeItem</code>.<br>
@@ -320,7 +548,7 @@ extends <code>createNexus</code> with React-specific hooks.<br>
 </em><br>
 <b>Parameters:</b><em><br>
 <ul>
-  <li><code>options</code>: object with <code>state</code> and optional <code>acts</code>.</li>
+  <li><code>options</code>: object with <code>state</code> and optional <code>acts</code>, <code>computed</code> and <code>deps</code>.</li>
 </ul>
 </em><br>
 <b>Example:</b>
@@ -530,11 +758,11 @@ nexus.acts.getState("count1");
 
 <br>
 
-> ✦ Provenance: updates a <code>set</code> makes inside an action inherit the
-> <b>action name</b> as their <code>source</code> (unless the <code>set</code>
-> passes its own context), so subscribers, <code>persist</code> and devtools can
-> tell which action changed the state. Nested <code>this.other()</code> calls keep
-> the outer action's name.
+> ✦ Synchronous <code>set</code> calls in one action notify subscribers once.
+> The batch uses the outer action's name as its <code>source</code>, including
+> nested <code>this.other()</code> calls. The last explicit context on a
+> state-changing update takes precedence. After <code>await</code>, calls to
+> <code>set</code> run independently and need an explicit source for tracing.
 
 <b>Important:</b><em><br>
 regular functions support calling other actions via <code>this</code>, arrow functions are more compact but don't:
@@ -631,16 +859,18 @@ const rows = nexus.useSelector(
 
 <details><summary><b><code>useRerender</code></b></summary><br><ul><div>
 <b>Description:</b><em><br>
-<code>react</code> hook that returns a function to force a re-render.<br>
-Useful for updating refs or non-reactive values.<br>
+React hook that returns a function to re-render the current component.
+Call it from an event handler to refresh a value that changes outside the store.<br>
 </em><br>
 <b>Example:</b>
 
 ```tsx
 import nexus from "your-nexus-config";
 
-const rerender = nexus.useRerender();
-rerender(); // force re-render
+function RefreshTime() {
+  const rerender = nexus.useRerender();
+  return <button onClick={rerender}>{new Date().toLocaleTimeString()}</button>;
+}
 ```
 
 </div></ul></details>
@@ -658,12 +888,10 @@ pure recipes over `set` / React context — nexus doesn't ship code it doesn't n
 
 <details><summary><b>Redux DevTools</b> — <code>nexus-state/devtools</code></summary><br><ul><div>
 <b>Description:</b><em><br>
-a ready-made adapter — no hand-wired middleware. Every update appears in the Redux
-DevTools extension as an action whose <b>type is its <code>source</code></b> (so
-you see <i>where</i> each change came from), with time-travel. Updates made inside
-an <code>acts</code> action are labelled by the <b>action name</b> automatically —
-no manual <code>source</code> needed. A no-op when the extension isn't installed,
-so it's safe to leave in.<br>
+connects the store to Redux DevTools and supports time travel. Each action
+uses the update's <code>source</code> as its type, or <code>"update"</code>
+when the source is missing. The adapter does nothing when the extension
+is unavailable.<br>
 </em><br>
 <b>Parameters:</b><em><br>
 <ul>

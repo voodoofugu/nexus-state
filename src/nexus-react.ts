@@ -1,3 +1,11 @@
+import type {
+  ComputedOptions,
+  DepsOptions,
+  ComputedValues,
+  ComputedHandles,
+  StoreDependencies,
+  Definitions,
+} from "./computed";
 import { useSyncExternalStore, useCallback, useReducer, useRef } from "react";
 import createNexus from "./nexus-core";
 import { sameValue, shallow } from "./shallow";
@@ -20,9 +28,13 @@ import type {
  * @description
  * `createReactNexus` returns the full framework-agnostic nexus API plus
  * `use`, `useSelector` and `useRerender`. React is an optional peer dependency
- * and is only needed when importing `nexus-state/react`.
- * @param options initial state and optional action creator, action slice or action slices.
- * @returns a `ReactNexus` instance.
+ * and is only needed when importing `nexus-state/react`. The subscription
+ * hooks use `useSyncExternalStore` from React 18 or 19.
+ * @param options initial state, optional action and computed slices, and named store dependencies.
+ * @param options.computed pure synchronous formulas receiving state, sibling values and dependency values.
+ * @param options.deps stores exposed by name to formulas and actions.
+ * @returns a `ReactNexus` instance with optional computed handles.
+ * Subscribe to a computed field with `useSyncExternalStore(field.subscribe, field.get, field.get)`.
  * @example
  * ```tsx
  * import { createReactNexus } from "nexus-state/react";
@@ -42,25 +54,51 @@ import type {
  * }
  * ```
  */
+function createReactNexus<
+  S extends RecordAny,
+  C extends Definitions<S, R>,
+  R extends StoreDependencies = never,
+  A extends RecordAny = {},
+>(
+  options: ComputedOptions<S, C, R, A>
+): ReactNexus<S, A> & { readonly computed: ComputedHandles<ComputedValues<C>> };
+/** Read named stores through the fourth action factory argument or `this.deps` in methods. */
+function createReactNexus<S extends RecordAny, R extends StoreDependencies, A extends RecordAny = {}>(
+  options: DepsOptions<S, R, A>
+): ReactNexus<S, A>;
 function createReactNexus<S extends RecordAny, A extends RecordAny>(options: {
   state: S;
+  deps?: never;
+  computed?: never;
   acts: ActsCreate<S, A>;
 }): ReactNexus<S, A>;
 function createReactNexus<S extends RecordAny, A extends RecordAny>(options: {
   state: S;
+  deps?: never;
+  computed?: never;
   acts: ActsPart<S, A> | ActsPart<S, A>[];
 }): ReactNexus<S, A>;
 function createReactNexus<S extends RecordAny>(options: {
   state: S;
+  deps?: never;
+  computed?: never;
 }): ReactNexus<S, Record<string, never>>;
+// Keep the full set of options visible to Parameters<> and overload diagnostics.
 function createReactNexus<
   S extends RecordAny = RecordAny,
-  A extends RecordAny = Record<string, never>
->(options: NexusOptions<S, A>): ReactNexus<S, A>;
+  A extends RecordAny = Record<string, never>,
+  R extends StoreDependencies = never,
+  C extends Definitions<S, R> = never,
+>(
+  options: (NexusOptions<S, A> & { deps?: never; computed?: never })
+    | ComputedOptions<S, C, R, A>
+    | DepsOptions<S, R, A>
+): ReactNexus<S, A> & ([C] extends [never] ? {} : { readonly computed: ComputedHandles<ComputedValues<C>> });
 function createReactNexus<
   S extends RecordAny = RecordAny,
-  A extends RecordAny = Record<string, never>
->(options: NexusOptions<S, A>): ReactNexus<S, A> {
+  A extends RecordAny = Record<string, never>,
+>(input: unknown): ReactNexus<S, A> {
+  const options = input as NexusOptions<S, A>;
   const nexus = createNexus<S, A>(options);
 
   // --- force a component re-render (for refs / non-reactive values) ---

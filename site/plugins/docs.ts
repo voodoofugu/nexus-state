@@ -18,6 +18,7 @@ const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../../src");
 const PUBLIC = new Set([
   "createNexus",
   "createActs",
+  "createComputed",
   "persist",
   "createReactNexus",
   "devtools",
@@ -31,6 +32,7 @@ const FILES = [
   "types/core.ts",
   "nexus-core.ts",
   "createActs.ts",
+  "computed.ts",
   "persist.ts",
   "nexus-react.ts",
   "devtools.ts",
@@ -98,6 +100,16 @@ export const collectDocs = (): Record<string, PropDoc> => {
       if (ts.isFunctionDeclaration(node) && node.name && PUBLIC.has(node.name.text)) {
         const doc = docOf(node);
         if (doc && !docs[node.name.text]) docs[node.name.text] = doc;
+      }
+
+      if (ts.isTypeAliasDeclaration(node) && node.name.text === "ComputedOptions" &&
+          ts.isTypeLiteralNode(node.type)) {
+        for (const field of node.type.members) {
+          const name = field.name?.getText(source);
+          if (name !== "computed" && name !== "deps") continue;
+          const doc = docOf(field);
+          if (doc) docs[name] = doc;
+        }
       }
 
       // члены экземпляра: get, set, subscribe, useSelector…

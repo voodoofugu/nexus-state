@@ -150,11 +150,10 @@ type Observer<S> = (state: S, context?: UpdateContext) => void;
 /**---
  * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
  * ### ***Dependencies***:
- * keys that control when a subscriber or selector should update.
+ * state keys watched by `nexus.subscribe`.
  * @description
- * Always passed explicitly for `subscribe` and `useSelector`, so every
- * subscription states what it depends on. Pass a list of state keys for
- * key-level subscriptions, or `["*"]` to watch every key.
+ * Pass a list of state keys or `["*"]` to watch every key.
+ * React's `useSelector` tracks reads automatically.
  * @example
  * ```ts
  * nexus.subscribe(observer, ["count", "name"]); // specific keys
@@ -243,7 +242,7 @@ type ActsCreateUnion<S, A> =
 /**---
  * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
  * ### ***NexusOptions***:
- * configuration object accepted by `createNexus` and `createReactNexus`.
+ * Base store configuration for state and actions. Use `ComputedOptions` for stores with calculated fields.
  * @property state initial state object used by the store and by `reset`.
  * @property acts optional action creator, action slice or array of action slices.
  * @example
@@ -372,7 +371,9 @@ interface Nexus<S, A = Record<string, never>> {
    * action object created from the `acts` option.
    * @description
    * Actions are bound to the final acts object, so destructured methods and
-   * cross-action `this.someAction()` calls keep working.
+   * cross-action `this.someAction()` calls keep working. Synchronous writes
+   * share a batch and inherit the outer action's name by default.
+   * Writes after `await` run independently.
    * @example
    * ```ts
    * nexus.acts.increment();
@@ -393,7 +394,7 @@ interface Nexus<S, A = Record<string, never>> {
  * @example
  * ```tsx
  * const count = nexus.use("count");
- * const doubled = nexus.useSelector((state) => state.count * 2, ["count"]);
+ * const doubled = nexus.useSelector((state) => state.count * 2);
  * ```
  */
 interface ReactNexus<S, A = Record<string, never>> extends Nexus<S, A> {
@@ -464,8 +465,10 @@ interface ReactNexus<S, A = Record<string, never>> extends Nexus<S, A> {
    * other non-reactive values. Prefer state subscriptions for normal data flow.
    * @example
    * ```tsx
-   * const rerender = nexus.useRerender();
-   * rerender();
+   * function RefreshTime() {
+   *   const rerender = nexus.useRerender();
+   *   return <button onClick={rerender}>{new Date().toLocaleTimeString()}</button>;
+   * }
    * ```
    */
   useRerender(): () => void;

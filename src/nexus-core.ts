@@ -1,4 +1,14 @@
 import { instrument } from "./inspector";
+import { stateError } from "./errors";
+import { setupComputed } from "./computed";
+import type {
+  ComputedOptions,
+  DepsOptions,
+  ComputedValues,
+  ComputedHandles,
+  StoreDependencies,
+  Definitions,
+} from "./computed";
 import type {
   Setter,
   Getter,
@@ -44,9 +54,11 @@ function snapshot<T>(value: T): T {
  * @description
  * `createNexus` owns state, actions, middleware and key-level subscriptions
  * without depending on React. State and actions are inferred from the config.
- * @param options initial state and optional action creator, action slice or action slices.
+ * @param options initial state, optional action and computed slices, and named store dependencies.
+ * @param options.computed pure synchronous formulas receiving state, sibling values and dependency values.
+ * @param options.deps stores exposed by name to formulas and actions.
  * @returns a `Nexus` instance with `get`, `set`, `reset`, `subscribe`,
- * `middleware` and `acts`.
+ * `middleware`, `acts` and, when declared, read-only `computed` handles.
  * @example
  * ```ts
  * import { createNexus } from "nexus-state";
@@ -64,25 +76,55 @@ function snapshot<T>(value: T): T {
  * nexus.get("count"); // number
  * ```
  */
+function createNexus<
+  S extends RecordAny,
+  C extends Definitions<S, R>,
+  R extends StoreDependencies = never,
+  A extends RecordAny = {},
+>(
+  options: ComputedOptions<S, C, R, A>
+): Nexus<S, A> & { readonly computed: ComputedHandles<ComputedValues<C>> };
+/** Read named stores through the fourth action factory argument or `this.deps` in methods. */
+function createNexus<S extends RecordAny, R extends StoreDependencies, A extends RecordAny = {}>(
+  options: DepsOptions<S, R, A>
+): Nexus<S, A>;
 function createNexus<S extends RecordAny, A extends RecordAny>(options: {
   state: S;
+  deps?: never;
+  computed?: never;
   acts: ActsCreate<S, A>;
 }): Nexus<S, A>;
 function createNexus<S extends RecordAny, A extends RecordAny>(options: {
   state: S;
+  deps?: never;
+  computed?: never;
   acts: ActsPart<S, A> | ActsPart<S, A>[];
 }): Nexus<S, A>;
 function createNexus<S extends RecordAny>(options: {
   state: S;
+  deps?: never;
+  computed?: never;
 }): Nexus<S, Record<string, never>>;
+// Keep the full set of options visible to Parameters<> and overload diagnostics.
 function createNexus<
   S extends RecordAny = RecordAny,
-  A extends RecordAny = Record<string, never>
->(options: NexusOptions<S, A>): Nexus<S, A>;
+  A extends RecordAny = Record<string, never>,
+  R extends StoreDependencies = never,
+  C extends Definitions<S, R> = never,
+>(
+  options: (NexusOptions<S, A> & { deps?: never; computed?: never })
+    | ComputedOptions<S, C, R, A>
+    | DepsOptions<S, R, A>
+): Nexus<S, A> & ([C] extends [never] ? {} : { readonly computed: ComputedHandles<ComputedValues<C>> });
 function createNexus<
   S extends RecordAny = RecordAny,
-  A extends RecordAny = Record<string, never>
->(options: NexusOptions<S, A>): Nexus<S, A> {
+  A extends RecordAny = Record<string, never>,
+>(input: unknown): Nexus<S, A> {
+  const options = input as NexusOptions<S, A> & {
+    computed?: Definitions<S, StoreDependencies>;
+    deps?: StoreDependencies;
+  };
+
   const { state: initialState, acts: actionsCreator } = options;
 
   // Independent deep copies: the pristine snapshot for `reset`, and the live
@@ -156,6 +198,7 @@ function createNexus<
     const changedKeys: (keyof S)[] = [];
     for (const key in nextState) {
       if (Object.prototype.hasOwnProperty.call(nextState, key)) {
+        if (derived && key in derived) throw stateError("READ_ONLY_COMPUTED", `Read-only computed field "${key}". Update its inputs instead.`);
         if (prevState[key] !== nextState[key]) changedKeys.push(key as keyof S);
       }
     }
@@ -256,14 +299,27 @@ function createNexus<
     };
   };
 
+  const setup = options.computed || options.deps
+    ? setupComputed({ get, subscribe }, options.computed ?? {}, options.deps)
+    : undefined;
+  const derived = options.computed ? setup?.handles : undefined;
+
   // --- assemble acts ---
   const acts = {} as A;
+  if (options.deps) Object.defineProperty(acts, "deps", { value: setup!.deps });
 
   const runFactory = (
-    factory: (this: A, get: Getter<S>, set: Setter<S>) => unknown
+    factory: (this: A, get: Getter<S>, set: Setter<S>, computed?: typeof derived, deps?: RecordAny) => unknown
   ) => {
-    const partial = factory.call(acts, get, set);
-    if (partial && typeof partial === "object") Object.assign(acts, partial);
+    const partial = setup
+      ? factory.call(acts, get, set, setup.handles, setup.deps)
+      : factory.call(acts, get, set);
+    if (partial && typeof partial === "object") {
+      if (options.deps && Object.prototype.hasOwnProperty.call(partial, "deps")) {
+        throw stateError("RESERVED_ACTION", 'Rename the action "deps". This name is reserved when the store declares deps.', TypeError);
+      }
+      Object.assign(acts, partial);
+    }
   };
 
   if (Array.isArray(actionsCreator)) {
@@ -292,6 +348,7 @@ function createNexus<
     subscribe,
     middleware,
     acts,
+    ...(derived ? { computed: derived } : {}),
   };
 }
 
