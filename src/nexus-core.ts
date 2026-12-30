@@ -1,3 +1,4 @@
+import { stateError } from "./errors";
 import { setupComputed } from "./computed";
 import type {
   ComputedOptions,
@@ -75,7 +76,7 @@ function snapshot<T>(value: T): T {
 function createNexus<
   S extends RecordAny,
   C extends Definitions<S, R>,
-  R extends StoreDependencies = {},
+  R extends StoreDependencies = never,
   A extends RecordAny = {},
 >(
   options: ComputedOptions<S, C, R, A>
@@ -85,19 +86,32 @@ function createNexus<S extends RecordAny, R extends StoreDependencies, A extends
 ): Nexus<S, A>;
 function createNexus<S extends RecordAny, A extends RecordAny>(options: {
   state: S;
+  deps?: never;
+  computed?: never;
   acts: ActsCreate<S, A>;
 }): Nexus<S, A>;
 function createNexus<S extends RecordAny, A extends RecordAny>(options: {
   state: S;
+  deps?: never;
+  computed?: never;
   acts: ActsPart<S, A> | ActsPart<S, A>[];
 }): Nexus<S, A>;
 function createNexus<S extends RecordAny>(options: {
   state: S;
+  deps?: never;
+  computed?: never;
 }): Nexus<S, Record<string, never>>;
+// Keep the full set of options visible to Parameters<> and overload diagnostics.
 function createNexus<
   S extends RecordAny = RecordAny,
   A extends RecordAny = Record<string, never>,
->(options: NexusOptions<S, A>): Nexus<S, A>;
+  R extends StoreDependencies = never,
+  C extends Definitions<S, R> = never,
+>(
+  options: (NexusOptions<S, A> & { deps?: never; computed?: never })
+    | ComputedOptions<S, C, R, A>
+    | DepsOptions<S, R, A>
+): Nexus<S, A> & ([C] extends [never] ? {} : { readonly computed: ComputedHandles<ComputedValues<C>> });
 function createNexus<
   S extends RecordAny = RecordAny,
   A extends RecordAny = Record<string, never>,
@@ -178,7 +192,7 @@ function createNexus<
     const changedKeys: (keyof S)[] = [];
     for (const key in nextState) {
       if (Object.prototype.hasOwnProperty.call(nextState, key)) {
-        if (derived && key in derived) throw Error("Read-only computed field " + key);
+        if (derived && key in derived) throw stateError("READ_ONLY_COMPUTED", `Read-only computed field "${key}". Update its inputs instead.`);
         if (prevState[key] !== nextState[key]) changedKeys.push(key as keyof S);
       }
     }
@@ -293,7 +307,12 @@ function createNexus<
     const partial = setup
       ? factory.call(acts, get, set, setup.handles, setup.deps)
       : factory.call(acts, get, set);
-    if (partial && typeof partial === "object") Object.assign(acts, partial);
+    if (partial && typeof partial === "object") {
+      if (options.deps && Object.prototype.hasOwnProperty.call(partial, "deps")) {
+        throw stateError("RESERVED_ACTION", 'Rename the action "deps". This name is reserved when the store declares deps.', TypeError);
+      }
+      Object.assign(acts, partial);
+    }
   };
 
   if (Array.isArray(actionsCreator)) {

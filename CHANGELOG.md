@@ -7,6 +7,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Report reserved `acts.deps` names in TypeScript and give store errors
+  the name `nexus-state` and a diagnostic code.
+
 - Declare lazy, read-only computed fields on `createNexus` and `createReactNexus`.
   Each store caches results independently, tracks branches and nested reads,
   and shares subscriptions across consumers of a field.

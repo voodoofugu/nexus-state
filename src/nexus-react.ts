@@ -53,7 +53,7 @@ import type {
 function createReactNexus<
   S extends RecordAny,
   C extends Definitions<S, R>,
-  R extends StoreDependencies = {},
+  R extends StoreDependencies = never,
   A extends RecordAny = {},
 >(
   options: ComputedOptions<S, C, R, A>
@@ -63,19 +63,32 @@ function createReactNexus<S extends RecordAny, R extends StoreDependencies, A ex
 ): ReactNexus<S, A>;
 function createReactNexus<S extends RecordAny, A extends RecordAny>(options: {
   state: S;
+  deps?: never;
+  computed?: never;
   acts: ActsCreate<S, A>;
 }): ReactNexus<S, A>;
 function createReactNexus<S extends RecordAny, A extends RecordAny>(options: {
   state: S;
+  deps?: never;
+  computed?: never;
   acts: ActsPart<S, A> | ActsPart<S, A>[];
 }): ReactNexus<S, A>;
 function createReactNexus<S extends RecordAny>(options: {
   state: S;
+  deps?: never;
+  computed?: never;
 }): ReactNexus<S, Record<string, never>>;
+// Keep the full set of options visible to Parameters<> and overload diagnostics.
 function createReactNexus<
   S extends RecordAny = RecordAny,
   A extends RecordAny = Record<string, never>,
->(options: NexusOptions<S, A>): ReactNexus<S, A>;
+  R extends StoreDependencies = never,
+  C extends Definitions<S, R> = never,
+>(
+  options: (NexusOptions<S, A> & { deps?: never; computed?: never })
+    | ComputedOptions<S, C, R, A>
+    | DepsOptions<S, R, A>
+): ReactNexus<S, A> & ([C] extends [never] ? {} : { readonly computed: ComputedHandles<ComputedValues<C>> });
 function createReactNexus<
   S extends RecordAny = RecordAny,
   A extends RecordAny = Record<string, never>,

@@ -447,7 +447,7 @@ type ComputedHandle<T> = {
 type ComputedHandles<D> = {
     readonly [K in keyof D]: ComputedHandle<D[K]>;
 };
-type Values<R> = {
+type Values<R> = [R] extends [never] ? {} : {
     readonly [K in keyof R]: R[K] extends {
         get: Getter<infer S>;
         computed: ComputedHandles<infer D>;
@@ -467,12 +467,18 @@ type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) exten
 type ComputedValues<C> = Results<C extends readonly unknown[] ? UnionToIntersection<C[number]> : C>;
 type Definition<S, R> = Record<string, (state: Readonly<S>, values: never, deps: Values<R>) => unknown>;
 type Definitions<S, R> = Definition<S, R> | readonly Definition<S, R>[];
-type ActionContext<A, R> = A & (keyof R extends never ? {} : {
+type ReservedActions<R> = [R] extends [never] ? {} : {
+    /** nexus-state reserves this name for the dependency views. */
+    deps?: {
+        readonly "[nexus-state] Action name deps is reserved when the store declares deps": never;
+    };
+};
+type ActionContext<A, R> = A & ([R] extends [never] ? {} : {
     readonly deps: Values<R>;
 });
-type Factory<S, A, D, R, Output> = (this: ActionContext<A, R>, get: Getter<S>, set: Setter<S>, computed: ComputedHandles<D>, deps: Values<R>) => Output & ThisType<ActionContext<A, R>>;
-type ComputedAction<S, A, D, R = {}> = Factory<S, A, D, R, Partial<A>>;
-type Actions<S, A, D, R> = ((get: Getter<S>, set: Setter<S>, computed: ComputedHandles<D>, deps: Values<R>) => A & ThisType<ActionContext<A, R>>) | readonly ComputedAction<S, A, D, R>[];
+type Factory<S, A, D, R, Output> = (this: ActionContext<A, R>, get: Getter<S>, set: Setter<S>, computed: ComputedHandles<D>, deps: Values<R>) => Output & ReservedActions<R> & ThisType<ActionContext<A, R>>;
+type ComputedAction<S, A, D, R = never> = Factory<S, A, D, R, Partial<A>>;
+type Actions<S, A, D, R> = ((get: Getter<S>, set: Setter<S>, computed: ComputedHandles<D>, deps: Values<R>) => A & ReservedActions<R> & ThisType<ActionContext<A, R>>) | readonly ComputedAction<S, A, D, R>[];
 type DepsOptions<S, R, A> = {
     state: S;
     deps: R;
@@ -515,22 +521,33 @@ type ComputedOptions<S, C, R, A> = {
  * }
  * ```
  */
-declare function createReactNexus<S extends RecordAny, C extends Definitions<S, R>, R extends StoreDependencies = {}, A extends RecordAny = {}>(options: ComputedOptions<S, C, R, A>): ReactNexus<S, A> & {
+declare function createReactNexus<S extends RecordAny, C extends Definitions<S, R>, R extends StoreDependencies = never, A extends RecordAny = {}>(options: ComputedOptions<S, C, R, A>): ReactNexus<S, A> & {
     readonly computed: ComputedHandles<ComputedValues<C>>;
 };
 declare function createReactNexus<S extends RecordAny, R extends StoreDependencies, A extends RecordAny = {}>(options: DepsOptions<S, R, A>): ReactNexus<S, A>;
 declare function createReactNexus<S extends RecordAny, A extends RecordAny>(options: {
     state: S;
+    deps?: never;
+    computed?: never;
     acts: ActsCreate<S, A>;
 }): ReactNexus<S, A>;
 declare function createReactNexus<S extends RecordAny, A extends RecordAny>(options: {
     state: S;
+    deps?: never;
+    computed?: never;
     acts: ActsPart<S, A> | ActsPart<S, A>[];
 }): ReactNexus<S, A>;
 declare function createReactNexus<S extends RecordAny>(options: {
     state: S;
+    deps?: never;
+    computed?: never;
 }): ReactNexus<S, Record<string, never>>;
-declare function createReactNexus<S extends RecordAny = RecordAny, A extends RecordAny = Record<string, never>>(options: NexusOptions<S, A>): ReactNexus<S, A>;
+declare function createReactNexus<S extends RecordAny = RecordAny, A extends RecordAny = Record<string, never>, R extends StoreDependencies = never, C extends Definitions<S, R> = never>(options: (NexusOptions<S, A> & {
+    deps?: never;
+    computed?: never;
+}) | ComputedOptions<S, C, R, A> | DepsOptions<S, R, A>): ReactNexus<S, A> & ([C] extends [never] ? {} : {
+    readonly computed: ComputedHandles<ComputedValues<C>>;
+});
 
 export { createReactNexus };
 export type { ReactNexus };

@@ -264,7 +264,11 @@ stopDue();
 Use `deps` with or without local computed fields. The fourth action factory
 argument exposes current values. Read them inside the action to see later
 changes. Methods can also read `this.deps`. The name `deps` is reserved on
-the actions object when dependencies are configured. For typed action groups
+the actions object when dependencies are configured. TypeScript rejects
+a conflicting action. JavaScript throws `nexus-state: [RESERVED_ACTION]`.
+Library errors have `name === "nexus-state"` and a stable `code` such as
+`COMPUTED_CONFLICT`, `INVALID_COMPUTED`, `READ_ONLY_COMPUTED` or
+`COMPUTED_CYCLE`. User exceptions keep their original identity. For typed action groups
 use `createActs<State, Actions, Results, typeof deps>` with `{}` for Results
 when the store has no computed fields.
 

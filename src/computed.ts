@@ -1,3 +1,4 @@
+import { stateError } from "./errors";
 import { track } from "./track";
 import type {
   Dependencies,
@@ -16,7 +17,7 @@ export type ComputedHandle<T> = {
   readonly subscribe: (next: Observer<T>, error?: Observer<unknown>) => () => void;
 };
 export type ComputedHandles<D> = { readonly [K in keyof D]: ComputedHandle<D[K]> };
-type Values<R> = {
+type Values<R> = [R] extends [never] ? {} : {
   readonly [K in keyof R]: R[K] extends {
     get: Getter<infer S>;
     computed: ComputedHandles<infer D>;
@@ -54,17 +55,21 @@ type Definition<S, R> = Record<
   (state: Readonly<S>, values: never, deps: Values<R>) => unknown
 >;
 export type Definitions<S, R> = Definition<S, R> | readonly Definition<S, R>[];
-type ActionContext<A, R> = A & (keyof R extends never ? {} : { readonly deps: Values<R> });
+type ReservedActions<R> = [R] extends [never] ? {} : {
+  /** nexus-state reserves this name for the dependency views. */
+  deps?: { readonly "[nexus-state] Action name deps is reserved when the store declares deps": never };
+};
+type ActionContext<A, R> = A & ([R] extends [never] ? {} : { readonly deps: Values<R> });
 type Factory<S, A, D, R, Output> = (
   this: ActionContext<A, R>,
   get: Getter<S>,
   set: Setter<S>,
   computed: ComputedHandles<D>,
   deps: Values<R>
-) => Output & ThisType<ActionContext<A, R>>;
-export type ComputedAction<S, A, D, R = {}> = Factory<S, A, D, R, Partial<A>>;
+) => Output & ReservedActions<R> & ThisType<ActionContext<A, R>>;
+export type ComputedAction<S, A, D, R = never> = Factory<S, A, D, R, Partial<A>>;
 type Actions<S, A, D, R> =
-  | ((get: Getter<S>, set: Setter<S>, computed: ComputedHandles<D>, deps: Values<R>) => A & ThisType<ActionContext<A, R>>)
+  | ((get: Getter<S>, set: Setter<S>, computed: ComputedHandles<D>, deps: Values<R>) => A & ReservedActions<R> & ThisType<ActionContext<A, R>>)
   | readonly ComputedAction<S, A, D, R>[];
 export type DepsOptions<S, R, A> = {
   state: S;
@@ -109,7 +114,8 @@ let traversal = 0;
 
 function computed<S extends RecordAny, T>(
   source: Source<S>,
-  project: (state: Readonly<S>) => T
+  project: (state: Readonly<S>) => T,
+  field?: string
 ) {
   let inputs: unknown[] | undefined;
   let enumerated: WeakSet<S> | undefined;
@@ -139,7 +145,7 @@ function computed<S extends RecordAny, T>(
     children?.forEach((_, child) => child.collect(graph, seen));
   }
   function read(): T {
-    if (evaluating) throw Error("Computed cycle");
+    if (evaluating) throw stateError("COMPUTED_CYCLE", `Computed cycle at "${field}".`);
     if (checked === traversal) return value;
     if (failure?.traversal === traversal) throw failure.error;
     failure = undefined;
@@ -237,7 +243,7 @@ function computed<S extends RecordAny, T>(
     try {
       fn(data, ctx);
     } catch (error) {
-      console.error(error);
+      console.error(`[nexus-state] Observer of "${field}" failed`, error);
     }
   }
   function refresh(ctx?: UpdateContext, initial = false) {
@@ -259,7 +265,7 @@ function computed<S extends RecordAny, T>(
       revision++;
       failed = true;
       connect();
-      if ((errors?.size ?? 0) < listeners!.size) console.error(error);
+      if ((errors?.size ?? 0) < listeners!.size) console.error(`[nexus-state] Computed field "${field}" failed`, error);
       if (errors) Array.from(errors.values()).forEach((fn) => deliver(fn, error, ctx));
     }
   }
@@ -324,10 +330,10 @@ export function setupComputed<S extends RecordAny>(
   for (const slice of slices) {
     for (const key of Object.keys(slice)) {
       if (key === "*" || key in handles || key in source.get())
-        throw Error("Conflicting computed field " + key);
+        throw stateError("COMPUTED_CONFLICT", `Conflicting computed field "${key}". Use a unique name outside state.`);
       const project = slice[key];
       if (typeof project !== "function")
-        throw TypeError("Expected a function for computed field " + key);
+        throw stateError("INVALID_COMPUTED", `Expected a function for computed field "${key}".`, TypeError);
       Object.defineProperty(handles, key, {
         enumerable: true,
         configurable: true,
@@ -339,7 +345,7 @@ export function setupComputed<S extends RecordAny>(
                 state,
                 values,
                 deps
-              )
+              ), key
             )
           );
           Object.defineProperty(handles, key, {

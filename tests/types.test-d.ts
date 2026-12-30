@@ -171,3 +171,16 @@ createNexus({
     missing: () => sources.purchase.notAField,
   }),
 });
+
+// @ts-expect-error [nexus-state] reserved action on a store with deps
+createNexus({ state: prices, deps, acts: () => ({ deps: () => 1 }) });
+// @ts-expect-error [nexus-state] reserved action in a group
+createReactNexus({ state: prices, deps, acts: [() => ({ deps: () => 1 })] });
+// @ts-expect-error empty deps still reserves the name
+createNexus({ state: prices, deps: {}, computed: priceFields, acts: () => ({ deps: () => 1 }) });
+const conflict = { state: prices, deps, acts: () => ({ deps: () => 1 }) };
+// @ts-expect-error named options cannot bypass the check
+createNexus(conflict);
+createNexus({ state: prices, acts: () => ({ deps: () => 1 }) }).acts.deps();
+createNexus({ state: prices, computed: priceFields, acts: () => ({ deps: () => 1 }) }).acts.deps();
+const plainOptions: Parameters<typeof createNexus>[0] = { state: prices };

@@ -210,3 +210,25 @@ it("reads live deps from action arguments and methods with or without computed",
   expect(order.acts.read()).toEqual([720, 360]);
   expect(Object.keys(order.acts)).toEqual(["read", "price"]);
 });
+
+it("identifies library errors and preserves user exceptions", () => {
+  const cases = [
+    ["RESERVED_ACTION", () => createNexus({ state, deps: {}, acts: () => ({ deps() {} }) } as never)],
+    ["COMPUTED_CONFLICT", () => createNexus({ state, computed: { qty: () => 0 } } as never)],
+    ["INVALID_COMPUTED", () => createNexus({ state, computed: { total: 0 } } as never)],
+    ["READ_ONLY_COMPUTED", () => createNexus({ state, computed: definitions }).set({ total: 0 } as never)],
+    ["COMPUTED_CYCLE", () => {
+      const fields: Computed<typeof state, { total: number }> = { total: (_, c) => c.total };
+      createNexus({ state, computed: fields }).computed.total.get();
+    }],
+  ] as const;
+  for (const [code, run] of cases) {
+    expect(run).toThrow(expect.objectContaining({ name: "nexus-state", code }));
+  }
+  const problem = Error("user calculation");
+  const field = createNexus({ state, computed: { bad: () => { throw problem; } } }).computed.bad;
+  const report = vi.fn();
+  const off = field.subscribe(vi.fn(), report);
+  expect(report.mock.calls[0]![0]).toBe(problem);
+  off();
+});

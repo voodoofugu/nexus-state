@@ -42,10 +42,10 @@ import type { Setter, Getter, RecordAny, ActsPart } from "./types/core";
 function createActs<S extends RecordAny, A extends RecordAny = RecordAny>(
   create: (this: A, get: Getter<S>, set: Setter<S>) => Partial<A> & ThisType<A>
 ): ActsPart<S, A>;
-function createActs<S extends RecordAny, A extends RecordAny, D extends RecordAny, R extends RecordAny = {}>(
+function createActs<S extends RecordAny, A extends RecordAny, D extends RecordAny, R extends RecordAny = never>(
   create: ComputedAction<S, A, D, R>
 ): ComputedAction<S, A, D, R>;
-function createActs<S extends RecordAny, A extends RecordAny, D extends RecordAny, R extends RecordAny = {}>(
+function createActs<S extends RecordAny, A extends RecordAny, D extends RecordAny, R extends RecordAny = never>(
   create: ComputedAction<S, A, D, R>
 ) {
   return create;
