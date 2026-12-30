@@ -134,7 +134,7 @@ creates a new framework-agnostic store (**nexus**) instance.<br>
 </em><br>
 <b>Parameters:</b><em><br>
 <ul>
-  <li><code>options</code>: object with <code>state</code> and optional <code>acts</code>, <code>computed</code> and <code>dependencies</code>.</li>
+  <li><code>options</code>: object with <code>state</code> and optional <code>acts</code>, <code>computed</code> and <code>deps</code>.</li>
 </ul>
 </em><br>
 <b>Example:</b>
@@ -230,8 +230,8 @@ cart.acts.increment(); // logs 270 and "increment"
 stop();
 ```
 
-Arrows receive `(state, computed, dependencies)`. Methods also have
-`this.state`, `this.computed` and `this.dependencies`. Both styles can appear
+Arrows receive `(state, computed, deps)`. Methods also have
+`this.state`, `this.computed` and `this.deps`. Both styles can appear
 in the same object. Inside a formula the other fields are values. Inside an
 action the third argument provides handles with `get()` and `subscribe()`.
 
@@ -239,13 +239,19 @@ action the third argument provides handles with `get()` and `subscribe()`.
 
 ```js
 const currency = createNexus({ state: { rate: 1.2 } });
+const deps = { cart, currency };
 const order = createNexus({
   state: { convert: true },
-  dependencies: { cart, currency },
+  deps,
   computed: {
     due: (s, _, deps) =>
       deps.cart.total * (s.convert ? deps.currency.rate : 1),
   },
+  acts: (get, set, computed, deps) => ({
+    quote: () => computed.due.get(),
+    rate: () => deps.currency.rate,
+    subtotal() { return this.deps.cart.subtotal; },
+  }),
 });
 
 const stopDue = order.computed.due.subscribe(console.log);
@@ -255,8 +261,15 @@ currency.set({ rate: 2 }); // no notification
 stopDue();
 ```
 
+Use `deps` with or without local computed fields. The fourth action factory
+argument exposes current values. Read them inside the action to see later
+changes. Methods can also read `this.deps`. The name `deps` is reserved on
+the actions object when dependencies are configured. For typed action groups
+use `createActs<State, Actions, Results, typeof deps>` with `{}` for Results
+when the store has no computed fields.
+
 Each named dependency exposes its raw and computed values. For typed external
-definitions use `Computed<State, Results, typeof dependencies>`. Read through
+definitions use `Computed<State, Results, typeof deps>`. Read through
 these arguments to track changes. Raw calls to another store's `get()` inside
 a closure are invisible to tracking. Keep calculations synchronous and pure,
 use immutable updates, and keep the set of state keys fixed.
@@ -377,7 +390,7 @@ directly to <code>acts</code>, or pass several slices as an array.<br>
 </em><br>
 <b>Parameters:</b><em><br>
 <ul>
-  <li><code>create</code>: function that receives <code>get</code> and <code>set</code>. Stores with computed fields also pass their handles as the third argument, with <code>this</code> bound to the full acts object.</li>
+  <li><code>create</code>: function that receives <code>get</code> and <code>set</code>. The third argument provides computed handles and the fourth provides <code>deps</code> when configured. Methods use the full acts object as <code>this</code>.</li>
 </ul>
 </em><br>
 <b>Example:</b>
@@ -495,7 +508,7 @@ extends <code>createNexus</code> with React-specific hooks.<br>
 </em><br>
 <b>Parameters:</b><em><br>
 <ul>
-  <li><code>options</code>: object with <code>state</code> and optional <code>acts</code>, <code>computed</code> and <code>dependencies</code>.</li>
+  <li><code>options</code>: object with <code>state</code> and optional <code>acts</code>, <code>computed</code> and <code>deps</code>.</li>
 </ul>
 </em><br>
 <b>Example:</b>

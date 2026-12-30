@@ -1,6 +1,7 @@
 import { setupComputed } from "./computed";
 import type {
   ComputedOptions,
+  DepsOptions,
   ComputedValues,
   ComputedHandles,
   StoreDependencies,
@@ -79,6 +80,9 @@ function createNexus<
 >(
   options: ComputedOptions<S, C, R, A>
 ): Nexus<S, A> & { readonly computed: ComputedHandles<ComputedValues<C>> };
+function createNexus<S extends RecordAny, R extends StoreDependencies, A extends RecordAny = {}>(
+  options: DepsOptions<S, R, A>
+): Nexus<S, A>;
 function createNexus<S extends RecordAny, A extends RecordAny>(options: {
   state: S;
   acts: ActsCreate<S, A>;
@@ -100,7 +104,7 @@ function createNexus<
 >(input: unknown): Nexus<S, A> {
   const options = input as NexusOptions<S, A> & {
     computed?: Definitions<S, StoreDependencies>;
-    dependencies?: StoreDependencies;
+    deps?: StoreDependencies;
   };
 
   const { state: initialState, acts: actionsCreator } = options;
@@ -274,18 +278,20 @@ function createNexus<
     };
   };
 
-  const derived = options.computed
-    ? setupComputed({ get, subscribe }, options.computed, options.dependencies)
+  const setup = options.computed || options.deps
+    ? setupComputed({ get, subscribe }, options.computed ?? {}, options.deps)
     : undefined;
+  const derived = options.computed ? setup?.handles : undefined;
 
   // --- assemble acts ---
   const acts = {} as A;
+  if (options.deps) Object.defineProperty(acts, "deps", { value: setup!.deps });
 
   const runFactory = (
-    factory: (this: A, get: Getter<S>, set: Setter<S>, computed?: typeof derived) => unknown
+    factory: (this: A, get: Getter<S>, set: Setter<S>, computed?: typeof derived, deps?: RecordAny) => unknown
   ) => {
-    const partial = derived
-      ? factory.call(acts, get, set, derived)
+    const partial = setup
+      ? factory.call(acts, get, set, setup.handles, setup.deps)
       : factory.call(acts, get, set);
     if (partial && typeof partial === "object") Object.assign(acts, partial);
   };

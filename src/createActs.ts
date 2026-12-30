@@ -9,7 +9,7 @@ import type { Setter, Getter, RecordAny, ActsPart } from "./types/core";
  * Use `createActs` to split actions across files. Inside each slice, `this` is
  * typed as the complete acts object, so actions can call other actions from the
  * same or another slice.
- * @param create slice factory that receives `get` and `set`.
+ * @param create slice factory receiving `get`, `set`, then computed handles and named deps when configured.
  * @returns an action slice accepted by `acts: slice` or `acts: [sliceA, sliceB]`.
  * @example
  * ```ts
@@ -42,11 +42,11 @@ import type { Setter, Getter, RecordAny, ActsPart } from "./types/core";
 function createActs<S extends RecordAny, A extends RecordAny = RecordAny>(
   create: (this: A, get: Getter<S>, set: Setter<S>) => Partial<A> & ThisType<A>
 ): ActsPart<S, A>;
-function createActs<S extends RecordAny, A extends RecordAny, D extends RecordAny>(
-  create: ComputedAction<S, A, D>
-): ComputedAction<S, A, D>;
-function createActs<S extends RecordAny, A extends RecordAny, D extends RecordAny>(
-  create: ComputedAction<S, A, D>
+function createActs<S extends RecordAny, A extends RecordAny, D extends RecordAny, R extends RecordAny = {}>(
+  create: ComputedAction<S, A, D, R>
+): ComputedAction<S, A, D, R>;
+function createActs<S extends RecordAny, A extends RecordAny, D extends RecordAny, R extends RecordAny = {}>(
+  create: ComputedAction<S, A, D, R>
 ) {
   return create;
 }

@@ -376,25 +376,36 @@ type Values<R> = {
 type Context<S, D, R> = {
     readonly state: Readonly<S>;
     readonly computed: Readonly<D>;
-    readonly dependencies: Values<R>;
+    readonly deps: Values<R>;
 };
 /** Typed definitions for reusable or mixed arrow and method slices. */
 type Computed<S, D, R extends StoreDependencies = {}> = {
-    [K in keyof D]: (this: Context<S, D, R>, state: Readonly<S>, computed: Readonly<D>, dependencies: Values<R>) => D[K];
+    [K in keyof D]: (this: Context<S, D, R>, state: Readonly<S>, computed: Readonly<D>, deps: Values<R>) => D[K];
 };
 type Results<C> = {
     [K in keyof C]: C[K] extends (...args: never[]) => infer V ? V : never;
 };
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void ? I : never;
 type ComputedValues<C> = Results<C extends readonly unknown[] ? UnionToIntersection<C[number]> : C>;
-type Definition<S, R> = Record<string, (state: Readonly<S>, values: never, dependencies: Values<R>) => unknown>;
+type Definition<S, R> = Record<string, (state: Readonly<S>, values: never, deps: Values<R>) => unknown>;
 type Definitions<S, R> = Definition<S, R> | readonly Definition<S, R>[];
-type ComputedAction<S, A, D> = (this: A, get: Getter<S>, set: Setter<S>, computed: ComputedHandles<D>) => Partial<A>;
+type ActionContext<A, R> = A & (keyof R extends never ? {} : {
+    readonly deps: Values<R>;
+});
+type Factory<S, A, D, R, Output> = (this: ActionContext<A, R>, get: Getter<S>, set: Setter<S>, computed: ComputedHandles<D>, deps: Values<R>) => Output & ThisType<ActionContext<A, R>>;
+type ComputedAction<S, A, D, R = {}> = Factory<S, A, D, R, Partial<A>>;
+type Actions<S, A, D, R> = ((get: Getter<S>, set: Setter<S>, computed: ComputedHandles<D>, deps: Values<R>) => A & ThisType<ActionContext<A, R>>) | readonly ComputedAction<S, A, D, R>[];
+type DepsOptions<S, R, A> = {
+    state: S;
+    deps: R;
+    computed?: never;
+    acts?: Actions<S, A, {}, R>;
+};
 type ComputedOptions<S, C, R, A> = {
     state: S;
-    dependencies?: R;
+    deps?: R;
     computed: C & Partial<Record<Extract<keyof ComputedValues<C>, keyof S>, never>> & ThisType<Context<S, ComputedValues<C>, R>>;
-    acts?: ((get: Getter<S>, set: Setter<S>, computed: ComputedHandles<ComputedValues<C>>) => A) | readonly ComputedAction<S, A, ComputedValues<C>>[];
+    acts?: Actions<S, A, ComputedValues<C>, R>;
 };
 /** Group definitions into a reusable slice. The two-argument form infers sibling method results. */
 declare function createComputed<S extends RecordAny, C>(state: S, methods: C & ThisType<Context<S, Results<C>, {}>>): Computed<S, Results<C>>;
@@ -430,6 +441,7 @@ declare function createComputed<S, D, R extends StoreDependencies = {}>(definiti
 declare function createNexus<S extends RecordAny, C extends Definitions<S, R>, R extends StoreDependencies = {}, A extends RecordAny = {}>(options: ComputedOptions<S, C, R, A>): Nexus<S, A> & {
     readonly computed: ComputedHandles<ComputedValues<C>>;
 };
+declare function createNexus<S extends RecordAny, R extends StoreDependencies, A extends RecordAny = {}>(options: DepsOptions<S, R, A>): Nexus<S, A>;
 declare function createNexus<S extends RecordAny, A extends RecordAny>(options: {
     state: S;
     acts: ActsCreate<S, A>;
@@ -451,7 +463,7 @@ declare function createNexus<S extends RecordAny = RecordAny, A extends RecordAn
  * Use `createActs` to split actions across files. Inside each slice, `this` is
  * typed as the complete acts object, so actions can call other actions from the
  * same or another slice.
- * @param create slice factory that receives `get` and `set`.
+ * @param create slice factory receiving `get`, `set`, then computed handles and named deps when configured.
  * @returns an action slice accepted by `acts: slice` or `acts: [sliceA, sliceB]`.
  * @example
  * ```ts
@@ -482,7 +494,7 @@ declare function createNexus<S extends RecordAny = RecordAny, A extends RecordAn
  * ```
  */
 declare function createActs<S extends RecordAny, A extends RecordAny = RecordAny>(create: (this: A, get: Getter<S>, set: Setter<S>) => Partial<A> & ThisType<A>): ActsPart<S, A>;
-declare function createActs<S extends RecordAny, A extends RecordAny, D extends RecordAny>(create: ComputedAction<S, A, D>): ComputedAction<S, A, D>;
+declare function createActs<S extends RecordAny, A extends RecordAny, D extends RecordAny, R extends RecordAny = {}>(create: ComputedAction<S, A, D, R>): ComputedAction<S, A, D, R>;
 
 /**---
  * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)

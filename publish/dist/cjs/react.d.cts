@@ -458,21 +458,32 @@ type Values<R> = {
 type Context<S, D, R> = {
     readonly state: Readonly<S>;
     readonly computed: Readonly<D>;
-    readonly dependencies: Values<R>;
+    readonly deps: Values<R>;
 };
 type Results<C> = {
     [K in keyof C]: C[K] extends (...args: never[]) => infer V ? V : never;
 };
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void ? I : never;
 type ComputedValues<C> = Results<C extends readonly unknown[] ? UnionToIntersection<C[number]> : C>;
-type Definition<S, R> = Record<string, (state: Readonly<S>, values: never, dependencies: Values<R>) => unknown>;
+type Definition<S, R> = Record<string, (state: Readonly<S>, values: never, deps: Values<R>) => unknown>;
 type Definitions<S, R> = Definition<S, R> | readonly Definition<S, R>[];
-type ComputedAction<S, A, D> = (this: A, get: Getter<S>, set: Setter<S>, computed: ComputedHandles<D>) => Partial<A>;
+type ActionContext<A, R> = A & (keyof R extends never ? {} : {
+    readonly deps: Values<R>;
+});
+type Factory<S, A, D, R, Output> = (this: ActionContext<A, R>, get: Getter<S>, set: Setter<S>, computed: ComputedHandles<D>, deps: Values<R>) => Output & ThisType<ActionContext<A, R>>;
+type ComputedAction<S, A, D, R = {}> = Factory<S, A, D, R, Partial<A>>;
+type Actions<S, A, D, R> = ((get: Getter<S>, set: Setter<S>, computed: ComputedHandles<D>, deps: Values<R>) => A & ThisType<ActionContext<A, R>>) | readonly ComputedAction<S, A, D, R>[];
+type DepsOptions<S, R, A> = {
+    state: S;
+    deps: R;
+    computed?: never;
+    acts?: Actions<S, A, {}, R>;
+};
 type ComputedOptions<S, C, R, A> = {
     state: S;
-    dependencies?: R;
+    deps?: R;
     computed: C & Partial<Record<Extract<keyof ComputedValues<C>, keyof S>, never>> & ThisType<Context<S, ComputedValues<C>, R>>;
-    acts?: ((get: Getter<S>, set: Setter<S>, computed: ComputedHandles<ComputedValues<C>>) => A) | readonly ComputedAction<S, A, ComputedValues<C>>[];
+    acts?: Actions<S, A, ComputedValues<C>, R>;
 };
 
 /**---
@@ -507,6 +518,7 @@ type ComputedOptions<S, C, R, A> = {
 declare function createReactNexus<S extends RecordAny, C extends Definitions<S, R>, R extends StoreDependencies = {}, A extends RecordAny = {}>(options: ComputedOptions<S, C, R, A>): ReactNexus<S, A> & {
     readonly computed: ComputedHandles<ComputedValues<C>>;
 };
+declare function createReactNexus<S extends RecordAny, R extends StoreDependencies, A extends RecordAny = {}>(options: DepsOptions<S, R, A>): ReactNexus<S, A>;
 declare function createReactNexus<S extends RecordAny, A extends RecordAny>(options: {
     state: S;
     acts: ActsCreate<S, A>;

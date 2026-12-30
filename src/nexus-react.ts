@@ -1,5 +1,6 @@
 import type {
   ComputedOptions,
+  DepsOptions,
   ComputedValues,
   ComputedHandles,
   StoreDependencies,
@@ -57,6 +58,9 @@ function createReactNexus<
 >(
   options: ComputedOptions<S, C, R, A>
 ): ReactNexus<S, A> & { readonly computed: ComputedHandles<ComputedValues<C>> };
+function createReactNexus<S extends RecordAny, R extends StoreDependencies, A extends RecordAny = {}>(
+  options: DepsOptions<S, R, A>
+): ReactNexus<S, A>;
 function createReactNexus<S extends RecordAny, A extends RecordAny>(options: {
   state: S;
   acts: ActsCreate<S, A>;

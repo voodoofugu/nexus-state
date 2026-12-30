@@ -132,7 +132,7 @@ const mixed: Computed<typeof prices, { subtotal: number; total: number }> = {
 };
 const named = createReactNexus({
   state: prices,
-  dependencies: { purchase },
+  deps: { purchase },
   computed: {
     sum: (s, _, deps) => s.price + deps.purchase.total,
   },
@@ -154,3 +154,20 @@ const labels = createComputed(prices, { label: (s: typeof prices) => String(s.qu
 const grouped = [priceFields, labels] as const;
 const groupedStore = createNexus({ state: prices, computed: grouped });
 const label: string = groupedStore.computed.label.get();
+
+const deps = { purchase };
+const reader = createActs<typeof prices, { read(): number }, {}, typeof deps>(
+  (_, __, ___, sources) => ({
+    read() { return this.deps.purchase.total + sources.purchase.price; },
+  })
+);
+const withDeps = createNexus({ state: prices, deps, acts: [reader] });
+const derivedPrice: number = withDeps.acts.read();
+createNexus({
+  state: prices,
+  deps,
+  acts: (_, __, ___, sources) => ({
+    // @ts-expect-error deps expose only declared fields
+    missing: () => sources.purchase.notAField,
+  }),
+});

@@ -29,7 +29,7 @@ type Values<R> = {
 type Context<S, D, R> = {
   readonly state: Readonly<S>;
   readonly computed: Readonly<D>;
-  readonly dependencies: Values<R>;
+  readonly deps: Values<R>;
 };
 /** Typed definitions for reusable or mixed arrow and method slices. */
 export type Computed<S, D, R extends StoreDependencies = {}> = {
@@ -37,7 +37,7 @@ export type Computed<S, D, R extends StoreDependencies = {}> = {
     this: Context<S, D, R>,
     state: Readonly<S>,
     computed: Readonly<D>,
-    dependencies: Values<R>
+    deps: Values<R>
   ) => D[K];
 };
 type Results<C> = { [K in keyof C]: C[K] extends (...args: never[]) => infer V ? V : never };
@@ -51,24 +51,34 @@ export type ComputedValues<C> = Results<
 >;
 type Definition<S, R> = Record<
   string,
-  (state: Readonly<S>, values: never, dependencies: Values<R>) => unknown
+  (state: Readonly<S>, values: never, deps: Values<R>) => unknown
 >;
 export type Definitions<S, R> = Definition<S, R> | readonly Definition<S, R>[];
-export type ComputedAction<S, A, D> = (
-  this: A,
+type ActionContext<A, R> = A & (keyof R extends never ? {} : { readonly deps: Values<R> });
+type Factory<S, A, D, R, Output> = (
+  this: ActionContext<A, R>,
   get: Getter<S>,
   set: Setter<S>,
-  computed: ComputedHandles<D>
-) => Partial<A>;
+  computed: ComputedHandles<D>,
+  deps: Values<R>
+) => Output & ThisType<ActionContext<A, R>>;
+export type ComputedAction<S, A, D, R = {}> = Factory<S, A, D, R, Partial<A>>;
+type Actions<S, A, D, R> =
+  | ((get: Getter<S>, set: Setter<S>, computed: ComputedHandles<D>, deps: Values<R>) => A & ThisType<ActionContext<A, R>>)
+  | readonly ComputedAction<S, A, D, R>[];
+export type DepsOptions<S, R, A> = {
+  state: S;
+  deps: R;
+  computed?: never;
+  acts?: Actions<S, A, {}, R>;
+};
 export type ComputedOptions<S, C, R, A> = {
   state: S;
-  dependencies?: R;
+  deps?: R;
   computed: C &
     Partial<Record<Extract<keyof ComputedValues<C>, keyof S>, never>> &
     ThisType<Context<S, ComputedValues<C>, R>>;
-  acts?:
-    | ((get: Getter<S>, set: Setter<S>, computed: ComputedHandles<ComputedValues<C>>) => A)
-    | readonly ComputedAction<S, A, ComputedValues<C>>[];
+  acts?: Actions<S, A, ComputedValues<C>, R>;
 };
 
 /** Group definitions into a reusable slice. The two-argument form infers sibling method results. */
@@ -309,7 +319,7 @@ export function setupComputed<S extends RecordAny>(
 ) {
   const handles: Record<string, ComputedHandle<unknown>> = Object.create(null);
   const values: RecordAny = Object.create(null);
-  const dependencies = dependencyViews(stores ?? {});
+  const deps = dependencyViews(stores ?? {});
   const slices = Array.isArray(definitions) ? definitions : [definitions];
   for (const slice of slices) {
     for (const key of Object.keys(slice)) {
@@ -325,10 +335,10 @@ export function setupComputed<S extends RecordAny>(
           const handle = Object.freeze(
             computed(source, (state) =>
               project.call(
-                { state, computed: values, dependencies },
+                { state, computed: values, deps },
                 state,
                 values,
-                dependencies
+                deps
               )
             )
           );
@@ -343,5 +353,5 @@ export function setupComputed<S extends RecordAny>(
       Object.defineProperty(values, key, { enumerable: true, get: () => handles[key].get() });
     }
   }
-  return handles;
+  return { handles, deps };
 }

@@ -13,8 +13,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Read computed handles in action factories, including typed `createActs` slices.
   Subscribe with an optional error callback and preserve the update context.
 - Compose reusable field groups with `createComputed` and arrays. Both arrow
-  functions and methods with `this` are supported. Named dependencies expose
-  fields from other stores.
+  functions and methods with `this` are supported. Named `deps` expose fields
+  from other stores to formulas and actions, including arrow functions.
 
 ### Compatibility
 

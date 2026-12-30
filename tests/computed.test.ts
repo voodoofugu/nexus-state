@@ -63,7 +63,7 @@ it("supports arrows with named dependencies across stores", () => {
   const cart = createReactNexus({ state, computed: { amount: (s) => s.price * s.qty } });
   const order = createNexus({
     state: { active: true },
-    dependencies: { cart, currency },
+    deps: { cart, currency },
     computed: {
       due: (s, _, deps) => (s.active ? deps.cart.amount * deps.currency.rate : 0),
     },
@@ -147,7 +147,7 @@ it("tracks a diamond once, detaches inactive dependencies and preserves shared v
   const store = createNexus({
     state: { x: 1, convert: false },
     computed: fields,
-    dependencies: { currency },
+    deps: { currency },
   });
   const cb = vi.fn();
   const stop = store.computed.d.subscribe(cb);
@@ -184,4 +184,29 @@ it("resolves fields and actions across independent groups in either order", () =
   first.acts.add();
   expect(first.acts.amount()).toBe(270);
   expect(second.acts.amount()).toBe(180);
+});
+
+it("reads live deps from action arguments and methods with or without computed", () => {
+  const cart = createNexus({ state, computed: definitions });
+  const deps = { cart };
+  const order = createNexus({
+    state: { rate: 2 },
+    deps,
+    computed: { due: (s, _, d) => s.rate * d.cart.total },
+    acts: (_, __, fields, d) => ({
+      read: () => [fields.due.get(), d.cart.total],
+      price() { return this.deps.cart.price; },
+    }),
+  });
+  const plain = createReactNexus({
+    state: {},
+    deps,
+    acts: (_, __, ___, d) => ({ read: () => d.cart.total }),
+  });
+  expect(order.acts.read()).toEqual([360, 180]);
+  cart.set({ price: 200 });
+  expect(order.acts.price()).toBe(200);
+  expect(plain.acts.read()).toBe(360);
+  expect(order.acts.read()).toEqual([720, 360]);
+  expect(Object.keys(order.acts)).toEqual(["read", "price"]);
 });
