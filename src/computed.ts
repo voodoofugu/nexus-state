@@ -12,18 +12,28 @@ import type {
 
 type Source<S extends RecordAny> = Pick<Nexus<S, never>, "get" | "subscribe">;
 export type StoreDependencies = Record<string, Source<RecordAny>>;
-/** A lazy, read-only field shared by all subscribers. */
+/**---
+ * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
+ * ### ***ComputedHandle***:
+ * lazy, read-only field shared by all subscribers in one store.
+ */
 export type ComputedHandle<T> = {
   /** Read the current result. Calculation errors propagate to the caller. */
   readonly get: () => T;
   /**
-   * Observe changes after the initial read. Equal results use Object.is.
-   * The optional error callback receives calculation failures.
+   * Observe changes without emitting the initial value.
+   * @param next receives the result and update context when the result changes
+   * according to `Object.is` or the calculation recovers from an error.
+   * @param error receives calculation failures and the update context.
    * @returns a function that stops this subscription.
    */
   readonly subscribe: (next: Observer<T>, error?: Observer<unknown>) => () => void;
 };
-/** Public handles keyed by the names of the computed fields. */
+/**---
+ * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
+ * ### ***ComputedHandles***:
+ * read-only handles keyed by computed field name.
+ */
 export type ComputedHandles<D> = { readonly [K in keyof D]: ComputedHandle<D[K]> };
 type Values<R> = [R] extends [never] ? {} : {
   readonly [K in keyof R]: R[K] extends {
@@ -40,7 +50,14 @@ type Context<S, D, R> = {
   readonly computed: Readonly<D>;
   readonly deps: Values<R>;
 };
-/** Typed definitions for reusable or mixed arrow and method slices. */
+/**---
+ * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
+ * ### ***Computed***:
+ * typed formulas for a group of computed fields.
+ * @description
+ * Use `Computed<State, Results, typeof deps>` to type sibling reads in arrow
+ * functions and methods. Omit the third type when there are no named stores.
+ */
 export type Computed<S, D, R extends StoreDependencies = {}> = {
   [K in keyof D]: (
     this: Context<S, D, R>,
@@ -55,7 +72,11 @@ type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) exten
 ) => void
   ? I
   : never;
-/** Result values inferred from a single group or an array of computed groups. */
+/**---
+ * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
+ * ### ***ComputedValues***:
+ * result types inferred from one group or an array of computed groups.
+ */
 export type ComputedValues<C> = Results<
   C extends readonly unknown[] ? UnionToIntersection<C[number]> : C
 >;
@@ -76,7 +97,11 @@ type Factory<S, A, D, R, Output> = (
   computed: ComputedHandles<D>,
   deps: Values<R>
 ) => Output & ReservedActions<R> & ThisType<ActionContext<A, R>>;
-/** Action slice factory receiving get, set, computed handles and dependency values. */
+/**---
+ * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
+ * ### ***ComputedAction***:
+ * action slice factory receiving `get`, `set`, computed handles and named dependency values.
+ */
 export type ComputedAction<S, A, D, R = never> = Factory<S, A, D, R, Partial<A>>;
 type Actions<S, A, D, R> =
   | ((get: Getter<S>, set: Setter<S>, computed: ComputedHandles<D>, deps: Values<R>) => A & ReservedActions<R> & ThisType<ActionContext<A, R>>)
@@ -87,30 +112,43 @@ export type DepsOptions<S, R, A> = {
   computed?: never;
   acts?: Actions<S, A, {}, R>;
 };
-/** Store configuration with calculated fields and optional external stores. */
+/**---
+ * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
+ * ### ***ComputedOptions***:
+ * store configuration with computed fields and optional named stores.
+ */
 export type ComputedOptions<S, C, R, A> = {
   state: S;
-  /** Expose current state and computed values from other stores by name. */
+  /** Expose raw and computed values from named stores to formulas and actions. */
   deps?: R;
-  /** Define read-only fields that track synchronous reads and share cached results. */
+  /** Define lazy, read-only fields that track synchronous reads and cache results per store. */
   computed: C &
     Partial<Record<Extract<keyof ComputedValues<C>, keyof S>, never>> &
     ThisType<Context<S, ComputedValues<C>, R>>;
   acts?: Actions<S, A, ComputedValues<C>, R>;
 };
 
-/**
- * Group related formulas into a reusable computed slice.
+/**---
+ * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
+ * ### ***createComputed***:
+ * creates a reusable group of computed fields.
+ * @description
+ * Pass one group to `computed` or combine groups in an array when creating
+ * the store. Each store maintains its own cache.
  * @param state sample used only to infer state types for methods.
- * @param methods formulas that can read this.state and this.computed.
- * @returns definitions for the computed option of a store.
+ * @param methods formulas that can read `this.state` and `this.computed`.
+ * @returns definitions for the `computed` option of a store.
  * @example
+ * ```ts
+ * import { createComputed, createNexus } from "nexus-state";
+ *
  * const state = { price: 10, quantity: 2 };
  * const prices = createComputed(state, {
  *   total() { return this.state.price * this.state.quantity; },
  * });
  * const cart = createNexus({ state, computed: prices });
  * cart.computed.total.get(); // 20
+ * ```
  */
 export function createComputed<S extends RecordAny, C>(
   state: S,

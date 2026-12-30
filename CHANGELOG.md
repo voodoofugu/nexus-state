@@ -3,13 +3,24 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 4.1.1 — 2026-12-30
+
+### Documentation
+
+- Explain how to compose computed fields, read named dependencies in actions
+  and subscribe to computed results in React.
+- Update editor hints and the API reference for `computed`, `deps`,
+  `createComputed` and `createActs`.
+- Correct the `useSelector` and `useRerender` examples. Clarify React version
+  requirements, action batching and persistence during hydration.
+  Runtime behavior and public type signatures are unchanged.
+
 ## 4.1.0 — 2026-12-30
 
 ### Added
 
 - Report reserved `acts.deps` names in TypeScript and give store errors
   the name `nexus-state` and a diagnostic code.
-
 - Declare lazy, read-only computed fields on `createNexus` and `createReactNexus`.
   Each store caches results independently, tracks branches and nested reads,
   and shares subscriptions across consumers of a field.

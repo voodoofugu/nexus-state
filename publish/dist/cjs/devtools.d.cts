@@ -137,11 +137,10 @@ type Observer<S> = (state: S, context?: UpdateContext) => void;
 /**---
  * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
  * ### ***Dependencies***:
- * keys that control when a subscriber or selector should update.
+ * state keys watched by `nexus.subscribe`.
  * @description
- * Always passed explicitly for `subscribe` and `useSelector`, so every
- * subscription states what it depends on. Pass a list of state keys for
- * key-level subscriptions, or `["*"]` to watch every key.
+ * Pass a list of state keys or `["*"]` to watch every key.
+ * React's `useSelector` tracks reads automatically.
  * @example
  * ```ts
  * nexus.subscribe(observer, ["count", "name"]); // specific keys
@@ -253,7 +252,9 @@ interface Nexus<S, A = Record<string, never>> {
      * action object created from the `acts` option.
      * @description
      * Actions are bound to the final acts object, so destructured methods and
-     * cross-action `this.someAction()` calls keep working.
+     * cross-action `this.someAction()` calls keep working. Synchronous writes
+     * share a batch and inherit the outer action's name by default.
+     * Writes after `await` run independently.
      * @example
      * ```ts
      * nexus.acts.increment();
@@ -291,9 +292,7 @@ interface DevtoolsOptions {
  * ### ***devtools***:
  * connects a nexus to the Redux DevTools browser extension.
  * @description
- * Every update is sent to Redux DevTools as an action whose **type is the update
- * `source`** (`"server"`, `"storage"`, `"reset"`, or your own) — so the timeline
- * shows *where each change came from*, not just that it happened. Time-travel
+ * The action type is the update's `source` or `"update"` if omitted. Time travel
  * (jump / reset / rollback) writes the selected state back with a private source
  * that the sender skips, so there is no echo loop.
  *

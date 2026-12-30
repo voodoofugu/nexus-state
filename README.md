@@ -22,13 +22,11 @@ first-class TypeScript inference.
 
 **What makes it different:**
 
-- **Traceable state.** Every update carries a `context` describing where it came
-  from (`"server"`, `"storage"`, `"reset"`, or your own). That context flows
-  through both middleware **and** subscribers — so persistence, sync, and
-  devtools can tell a user action from a hydration without guessing.
-- **Key-level subscriptions.** Subscribers listen to specific keys, so an update
-  only notifies what actually depends on it — no selector is re-run for
-  components that didn't change.
+- **Traceable state.** Pass a source such as `"server"` to `set` so middleware
+  and subscribers can identify the update. Synchronous actions supply their
+  own name by default.
+- **Key-level subscriptions.** Watch individual state keys. React selectors
+  automatically track the top-level keys they read.
 - **Optional React.** The core has zero dependencies and no React. Persistence is
   available from the main entry point; React hooks live behind a separate entry
   point you opt into.
@@ -53,8 +51,8 @@ same material with search, an API tree and live navigation.
 npm install nexus-state
 ```
 
-React is an **optional** peer dependency — only needed if you import
-`nexus-state/react`.
+React is an **optional** peer dependency. The hooks in `nexus-state/react`
+use `useSyncExternalStore`, available in React 18 and 19.
 
 | Import                 | Contents                               | Needs        |
 | ---------------------- | -------------------------------------- | ------------ |
@@ -230,10 +228,11 @@ cart.acts.increment(); // logs 270 and "increment"
 stop();
 ```
 
-Arrows receive `(state, computed, deps)`. Methods also have
+Formulas receive `(state, computed, deps)`. Methods also have
 `this.state`, `this.computed` and `this.deps`. Both styles can appear
-in the same object. Inside a formula the other fields are values. Inside an
-action the third argument provides handles with `get()` and `subscribe()`.
+in the same object. A formula reads `computed.total` as a value. The action
+factory receives handles as its third argument, so an action calls
+`computed.total.get()` to read the current value.
 
 A subscription establishes the initial value without calling the listener.
 It follows active branches, compares results with `Object.is` and releases
@@ -246,9 +245,18 @@ Direct reads throw on errors, including cycles. Use
 subscription. Unhandled failures and observer exceptions go to
 `console.error`. A successful retry delivers the recovered value.
 
-`createReactNexus` also accepts computed definitions. With React 18 or later
-use `useSyncExternalStore(total.subscribe, total.get, total.get)` inside a
-component for a reactive read. The store's existing `useSelector` reads raw state.
+Both `createNexus` and `createReactNexus` expose the same computed handles.
+The store hooks `use` and `useSelector` read raw state. To subscribe to the
+`total` handle from the cart above, use React's `useSyncExternalStore`.
+
+```jsx
+import { useSyncExternalStore } from "react";
+
+function CartTotal() {
+  const amount = useSyncExternalStore(total.subscribe, total.get, total.get);
+  return <output>{amount}</output>;
+}
+```
 
 </div></ul></details>
 
@@ -294,13 +302,14 @@ the actions object when dependencies are configured. TypeScript rejects
 a conflicting action. JavaScript throws `nexus-state: [RESERVED_ACTION]`.
 Library errors have `name === "nexus-state"` and a stable `code` such as
 `COMPUTED_CONFLICT`, `INVALID_COMPUTED`, `READ_ONLY_COMPUTED` or
-`COMPUTED_CYCLE`. User exceptions keep their original identity. For typed action groups
-use `createActs<State, Actions, Results, typeof deps>` with `{}` for Results
-when the store has no computed fields.
+`COMPUTED_CYCLE`. User exceptions keep their original identity.
 
-Each named dependency exposes its raw and computed values. For typed external
-definitions use `Computed<State, Results, typeof deps>`. Read through
-these arguments to track changes. Raw calls to another store's `get()` inside
+In TypeScript, use `Computed<State, Results, typeof deps>` for reusable formulas
+and `createActs<State, Actions, Results, typeof deps>` for action slices.
+Use `{}` for `Results` when the store has no local computed fields.
+
+Read raw and computed values through `deps` to track changes in a formula.
+Direct calls to another store's `get()` inside
 a closure are invisible to tracking. Keep calculations synchronous and pure,
 use immutable updates, and keep the set of state keys fixed.
 
@@ -325,14 +334,14 @@ checkout.acts.pay(); // 180
 
 <details><summary><b><code>createComputed</code></b></summary><br><ul><div>
 <b>Description:</b><em><br>
-Defines one reusable group of calculations. Pass a group directly to
+defines one reusable group of calculations. Pass a group directly to
 <code>computed</code> or combine groups in an array when creating the store.
 Each group can read fields from another group in the same store.
 </em><br>
 <b>Parameters:</b><em><br>
 <ul>
-  <li><code>definitions</code> contains the named formulas.</li>
-  <li>Optionally pass a state sample before the definitions for TypeScript method inference.</li>
+  <li><code>state</code>: optional first argument that helps TypeScript infer the state type in methods.</li>
+  <li><code>definitions</code>: object of named formulas.</li>
 </ul>
 </em><br>
 <b>Example:</b>
@@ -474,12 +483,11 @@ const counterActs = createActs<MyState, MyActions>(function (get, set) {
 
 <details><summary><b><code>persist</code></b></summary><br><ul><div>
 <b>Description:</b><em><br>
-syncs a nexus with persistent storage. Hydration is tagged with
-<code>source: "storage"</code>, and the write-back skips updates carrying that
-source — so loading from disk never echoes back to disk. Returns a function that
-stops persisting.<br>
-The helper is named <code>persist</code> because that is the user intent. The
-storage adapter itself is synchronous and string-based: it works with
+syncs a nexus with persistent storage. Hydration sets
+<code>source: "storage"</code> and a private marker in <code>meta</code>.
+The marker prevents writing the loaded state back to storage. User updates
+with the same source still persist. The returned function stops persistence.<br>
+The storage adapter is synchronous and string-based. It works with
 <code>localStorage</code>, <code>sessionStorage</code>, or a custom object that
 implements <code>getItem</code>, <code>setItem</code> and
 <code>removeItem</code>.<br>
@@ -750,11 +758,11 @@ nexus.acts.getState("count1");
 
 <br>
 
-> ✦ Provenance: updates a <code>set</code> makes inside an action inherit the
-> <b>action name</b> as their <code>source</code> (unless the <code>set</code>
-> passes its own context), so subscribers, <code>persist</code> and devtools can
-> tell which action changed the state. Nested <code>this.other()</code> calls keep
-> the outer action's name.
+> ✦ Synchronous <code>set</code> calls in one action notify subscribers once.
+> The batch uses the outer action's name as its <code>source</code>, including
+> nested <code>this.other()</code> calls. The last explicit context on a
+> state-changing update takes precedence. After <code>await</code>, calls to
+> <code>set</code> run independently and need an explicit source for tracing.
 
 <b>Important:</b><em><br>
 regular functions support calling other actions via <code>this</code>, arrow functions are more compact but don't:
@@ -851,16 +859,18 @@ const rows = nexus.useSelector(
 
 <details><summary><b><code>useRerender</code></b></summary><br><ul><div>
 <b>Description:</b><em><br>
-<code>react</code> hook that returns a function to force a re-render.<br>
-Useful for updating refs or non-reactive values.<br>
+React hook that returns a function to re-render the current component.
+Call it from an event handler to refresh a value that changes outside the store.<br>
 </em><br>
 <b>Example:</b>
 
 ```tsx
 import nexus from "your-nexus-config";
 
-const rerender = nexus.useRerender();
-rerender(); // force re-render
+function RefreshTime() {
+  const rerender = nexus.useRerender();
+  return <button onClick={rerender}>{new Date().toLocaleTimeString()}</button>;
+}
 ```
 
 </div></ul></details>
@@ -878,12 +888,10 @@ pure recipes over `set` / React context — nexus doesn't ship code it doesn't n
 
 <details><summary><b>Redux DevTools</b> — <code>nexus-state/devtools</code></summary><br><ul><div>
 <b>Description:</b><em><br>
-a ready-made adapter — no hand-wired middleware. Every update appears in the Redux
-DevTools extension as an action whose <b>type is its <code>source</code></b> (so
-you see <i>where</i> each change came from), with time-travel. Updates made inside
-an <code>acts</code> action are labelled by the <b>action name</b> automatically —
-no manual <code>source</code> needed. A no-op when the extension isn't installed,
-so it's safe to leave in.<br>
+connects the store to Redux DevTools and supports time travel. Each action
+uses the update's <code>source</code> as its type, or <code>"update"</code>
+when the source is missing. The adapter does nothing when the extension
+is unavailable.<br>
 </em><br>
 <b>Parameters:</b><em><br>
 <ul>

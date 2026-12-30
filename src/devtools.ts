@@ -65,9 +65,7 @@ function getExtension(): DevtoolsExtension | undefined {
  * ### ***devtools***:
  * connects a nexus to the Redux DevTools browser extension.
  * @description
- * Every update is sent to Redux DevTools as an action whose **type is the update
- * `source`** (`"server"`, `"storage"`, `"reset"`, or your own) — so the timeline
- * shows *where each change came from*, not just that it happened. Time-travel
+ * The action type is the update's `source` or `"update"` if omitted. Time travel
  * (jump / reset / rollback) writes the selected state back with a private source
  * that the sender skips, so there is no echo loop.
  *

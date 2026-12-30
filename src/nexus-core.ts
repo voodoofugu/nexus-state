@@ -83,7 +83,7 @@ function createNexus<
 >(
   options: ComputedOptions<S, C, R, A>
 ): Nexus<S, A> & { readonly computed: ComputedHandles<ComputedValues<C>> };
-/** Read named dependencies from the fourth action argument or from this.deps in methods. */
+/** Read named stores through the fourth action factory argument or `this.deps` in methods. */
 function createNexus<S extends RecordAny, R extends StoreDependencies, A extends RecordAny = {}>(
   options: DepsOptions<S, R, A>
 ): Nexus<S, A>;
