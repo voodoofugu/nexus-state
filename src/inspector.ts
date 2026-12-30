@@ -12,6 +12,7 @@ type Probe = { fields(): Field[]; stop(): void };
 type RecordEntry = { probe: Weak<Probe>; changes: number };
 const storeKey = Symbol.for("nexus-state.devtools.id.v1");
 const sessionKey = Symbol.for("nexus-state.devtools.v1");
+const available = Symbol.for("nexus-state.devtools.available.v1");
 const request = Symbol.for("nexus-state.devtools.record.v1");
 const safe = (key: PropertyKey) =>
   typeof key === "string" && /^[a-zA-Z_$][\w$.-]{0,63}$/.test(key)
@@ -124,11 +125,10 @@ export function instrument<S extends object, C>(
   install: (fn: typeof notify) => void,
   handles?: object,
 ) {
-  if (
-    typeof window === "undefined" ||
-    Object.getOwnPropertyDescriptor(window, request)?.value !== true
-  )
-    return;
+  if (typeof window === "undefined") return;
+  if (!Object.getOwnPropertyDescriptor(window, available))
+    Reflect.defineProperty(window, available, { value: true, configurable: true });
+  if (Object.getOwnPropertyDescriptor(window, request)?.value !== true) return;
   const Ref = (
     window as unknown as { WeakRef?: new (value: Probe) => Weak<Probe> }
   ).WeakRef;

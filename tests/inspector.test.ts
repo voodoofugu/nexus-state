@@ -2,10 +2,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createNexus } from "../src";
 
 const key = Symbol.for("nexus-state.devtools.v1");
+const available = Symbol.for("nexus-state.devtools.available.v1");
 const request = Symbol.for("nexus-state.devtools.record.v1");
 const api = () => Reflect.get(window, key);
 afterEach(() => {
   api()?.stop();
+  Reflect.deleteProperty(window, available);
   Reflect.deleteProperty(window, request);
   vi.useRealTimers();
 });
@@ -13,6 +15,7 @@ afterEach(() => {
 it("does not install a recorder for a normal development store", () => {
   const store = createNexus({ state: { count: 0 } });
   store.set({ count: 1 });
+  expect(Reflect.get(window, available)).toBe(true);
   expect(api()).toBeUndefined();
 });
 

@@ -1055,6 +1055,10 @@ The optional development ESM condition for the core and React entry points
 supports the Nexus DevTools browser panel. No application import is required.
 The existing `nexus-state/devtools` entry remains the Redux DevTools adapter.
 
+The first development store in a window sets a non-enumerable availability
+flag for the extension. It contains only the boolean `true`. Detection works
+before recording and does not expose a store reference.
+
 On trusted local pages, start capture with Connect & reload. The extension
 requests recording before store construction. A development store created
 without that request uses the normal notification function. No diagnostic

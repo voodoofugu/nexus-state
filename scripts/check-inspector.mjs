@@ -5,11 +5,13 @@ import { createReactNexus } from "nexus-state/react";
 import { createRequire } from "node:module";
 
 globalThis.window = globalThis;
+const available = Symbol.for("nexus-state.devtools.available.v1");
 const flag = Symbol.for("nexus-state.devtools.record.v1");
 const api = Symbol.for("nexus-state.devtools.v1");
 const id = Symbol.for("nexus-state.devtools.id.v1");
 const quiet = createNexus({ state: { x: 0 } });
 assert.equal(window[api], undefined);
+assert.equal(window[available], process.execArgv.includes("--conditions=development") ? true : undefined);
 window[flag] = true;
 const core = createNexus({ state: { x: 0 } });
 const react = createReactNexus({ state: { x: 0 } });
