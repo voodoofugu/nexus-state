@@ -243,7 +243,7 @@ type ActsCreateUnion<S, A> =
 /**---
  * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
  * ### ***NexusOptions***:
- * configuration object accepted by `createNexus` and `createReactNexus`.
+ * Base store configuration for state and actions. Use `ComputedOptions` for stores with calculated fields.
  * @property state initial state object used by the store and by `reset`.
  * @property acts optional action creator, action slice or array of action slices.
  * @example

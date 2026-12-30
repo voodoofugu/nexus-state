@@ -102,6 +102,16 @@ export const collectDocs = (): Record<string, PropDoc> => {
         if (doc && !docs[node.name.text]) docs[node.name.text] = doc;
       }
 
+      if (ts.isTypeAliasDeclaration(node) && node.name.text === "ComputedOptions" &&
+          ts.isTypeLiteralNode(node.type)) {
+        for (const field of node.type.members) {
+          const name = field.name?.getText(source);
+          if (name !== "computed" && name !== "deps") continue;
+          const doc = docOf(field);
+          if (doc) docs[name] = doc;
+        }
+      }
+
       // члены экземпляра: get, set, subscribe, useSelector…
       if (ts.isInterfaceDeclaration(node) && INTERFACES.includes(node.name.text)) {
         for (const member of node.members) {

@@ -12,10 +12,18 @@ import type {
 
 type Source<S extends RecordAny> = Pick<Nexus<S, never>, "get" | "subscribe">;
 export type StoreDependencies = Record<string, Source<RecordAny>>;
+/** A lazy, read-only field shared by all subscribers. */
 export type ComputedHandle<T> = {
+  /** Read the current result. Calculation errors propagate to the caller. */
   readonly get: () => T;
+  /**
+   * Observe changes after the initial read. Equal results use Object.is.
+   * The optional error callback receives calculation failures.
+   * @returns a function that stops this subscription.
+   */
   readonly subscribe: (next: Observer<T>, error?: Observer<unknown>) => () => void;
 };
+/** Public handles keyed by the names of the computed fields. */
 export type ComputedHandles<D> = { readonly [K in keyof D]: ComputedHandle<D[K]> };
 type Values<R> = [R] extends [never] ? {} : {
   readonly [K in keyof R]: R[K] extends {
@@ -47,6 +55,7 @@ type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) exten
 ) => void
   ? I
   : never;
+/** Result values inferred from a single group or an array of computed groups. */
 export type ComputedValues<C> = Results<
   C extends readonly unknown[] ? UnionToIntersection<C[number]> : C
 >;
@@ -67,6 +76,7 @@ type Factory<S, A, D, R, Output> = (
   computed: ComputedHandles<D>,
   deps: Values<R>
 ) => Output & ReservedActions<R> & ThisType<ActionContext<A, R>>;
+/** Action slice factory receiving get, set, computed handles and dependency values. */
 export type ComputedAction<S, A, D, R = never> = Factory<S, A, D, R, Partial<A>>;
 type Actions<S, A, D, R> =
   | ((get: Getter<S>, set: Setter<S>, computed: ComputedHandles<D>, deps: Values<R>) => A & ReservedActions<R> & ThisType<ActionContext<A, R>>)
@@ -77,20 +87,40 @@ export type DepsOptions<S, R, A> = {
   computed?: never;
   acts?: Actions<S, A, {}, R>;
 };
+/** Store configuration with calculated fields and optional external stores. */
 export type ComputedOptions<S, C, R, A> = {
   state: S;
+  /** Expose current state and computed values from other stores by name. */
   deps?: R;
+  /** Define read-only fields that track synchronous reads and share cached results. */
   computed: C &
     Partial<Record<Extract<keyof ComputedValues<C>, keyof S>, never>> &
     ThisType<Context<S, ComputedValues<C>, R>>;
   acts?: Actions<S, A, ComputedValues<C>, R>;
 };
 
-/** Group definitions into a reusable slice. The two-argument form infers sibling method results. */
+/**
+ * Group related formulas into a reusable computed slice.
+ * @param state sample used only to infer state types for methods.
+ * @param methods formulas that can read this.state and this.computed.
+ * @returns definitions for the computed option of a store.
+ * @example
+ * const state = { price: 10, quantity: 2 };
+ * const prices = createComputed(state, {
+ *   total() { return this.state.price * this.state.quantity; },
+ * });
+ * const cart = createNexus({ state, computed: prices });
+ * cart.computed.total.get(); // 20
+ */
 export function createComputed<S extends RecordAny, C>(
   state: S,
   methods: C & ThisType<Context<S, Results<C>, {}>>
 ): Computed<S, Results<C>>;
+/**
+ * Define a slice with explicit state and result types, including cross-slice reads.
+ * @param definitions formulas receiving state, sibling values and named dependencies.
+ * @returns the same definitions for use alone or in a computed array.
+ */
 export function createComputed<S, D, R extends StoreDependencies = {}>(
   definitions: Computed<S, D, R>
 ): Computed<S, D, R>;

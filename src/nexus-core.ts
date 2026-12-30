@@ -53,9 +53,11 @@ function snapshot<T>(value: T): T {
  * @description
  * `createNexus` owns state, actions, middleware and key-level subscriptions
  * without depending on React. State and actions are inferred from the config.
- * @param options initial state and optional action creator, action slice or action slices.
+ * @param options initial state, optional action and computed slices, and named store dependencies.
+ * @param options.computed pure synchronous formulas receiving state, sibling values and dependency values.
+ * @param options.deps stores exposed by name to formulas and actions.
  * @returns a `Nexus` instance with `get`, `set`, `reset`, `subscribe`,
- * `middleware` and `acts`.
+ * `middleware`, `acts` and, when declared, read-only `computed` handles.
  * @example
  * ```ts
  * import { createNexus } from "nexus-state";
@@ -81,6 +83,7 @@ function createNexus<
 >(
   options: ComputedOptions<S, C, R, A>
 ): Nexus<S, A> & { readonly computed: ComputedHandles<ComputedValues<C>> };
+/** Read named dependencies from the fourth action argument or from this.deps in methods. */
 function createNexus<S extends RecordAny, R extends StoreDependencies, A extends RecordAny = {}>(
   options: DepsOptions<S, R, A>
 ): Nexus<S, A>;

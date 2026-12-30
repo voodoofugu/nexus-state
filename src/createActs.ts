@@ -42,6 +42,7 @@ import type { Setter, Getter, RecordAny, ActsPart } from "./types/core";
 function createActs<S extends RecordAny, A extends RecordAny = RecordAny>(
   create: (this: A, get: Getter<S>, set: Setter<S>) => Partial<A> & ThisType<A>
 ): ActsPart<S, A>;
+/** Read computed handles via the third argument and live dependency values via the fourth. */
 function createActs<S extends RecordAny, A extends RecordAny, D extends RecordAny, R extends RecordAny = never>(
   create: ComputedAction<S, A, D, R>
 ): ComputedAction<S, A, D, R>;

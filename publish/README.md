@@ -235,9 +235,35 @@ Arrows receive `(state, computed, deps)`. Methods also have
 in the same object. Inside a formula the other fields are values. Inside an
 action the third argument provides handles with `get()` and `subscribe()`.
 
-**Other stores**
+A subscription establishes the initial value without calling the listener.
+It follows active branches, compares results with `Object.is` and releases
+upstream subscriptions when its last listener leaves. The cached result stays
+available for later reads. Synchronous writes within one action deliver one
+final notification per changed result. Separate stores commit independently.
+
+Direct reads throw on errors, including cycles. Use
+`total.subscribe(onValue, onError)` to handle calculation failures during
+subscription. Unhandled failures and observer exceptions go to
+`console.error`. A successful retry delivers the recovered value.
+
+`createReactNexus` also accepts computed definitions. With React 18 or later
+use `useSyncExternalStore(total.subscribe, total.get, total.get)` inside a
+component for a reactive read. The store's existing `useSelector` reads raw state.
+
+</div></ul></details>
+
+<details><summary><b><code>deps</code></b></summary><br><ul><div>
+
+Name the stores that a calculation or action needs. A formula tracks only
+the values it reads, including computed values from another store.
 
 ```js
+import { createNexus } from "nexus-state";
+
+const cart = createNexus({
+  state: { subtotal: 200 },
+  computed: { total: s => s.subtotal * 0.9 },
+});
 const currency = createNexus({ state: { rate: 1.2 } });
 const deps = { cart, currency };
 const order = createNexus({
@@ -278,20 +304,22 @@ these arguments to track changes. Raw calls to another store's `get()` inside
 a closure are invisible to tracking. Keep calculations synchronous and pure,
 use immutable updates, and keep the set of state keys fixed.
 
-A subscription establishes the initial value without calling the listener.
-It follows active branches, compares results with `Object.is` and releases
-upstream subscriptions when its last listener leaves. The cached result stays
-available for later reads. Synchronous writes within one action deliver one
-final notification per changed result. Separate stores commit independently.
+An action can also read a dependency without a local formula.
 
-Direct reads throw on errors, including cycles. Use
-`total.subscribe(onValue, onError)` to handle calculation failures during
-subscription. Unhandled failures and observer exceptions go to
-`console.error`. A successful retry delivers the recovered value.
-
-`createReactNexus` also accepts computed definitions. With React 18 or later
-use `useSyncExternalStore(total.subscribe, total.get, total.get)` inside a
-component for a reactive read. The store's existing `useSelector` reads raw state.
+```js
+const checkout = createNexus({
+  state: { paid: false },
+  deps: { cart },
+  acts: (_, set, __, deps) => ({
+    pay() {
+      const amount = deps.cart.total;
+      set({ paid: true });
+      return amount;
+    },
+  }),
+});
+checkout.acts.pay(); // 180
+```
 
 </div></ul></details>
 

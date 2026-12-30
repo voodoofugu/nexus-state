@@ -29,8 +29,10 @@ import type {
  * `createReactNexus` returns the full framework-agnostic nexus API plus
  * `use`, `useSelector` and `useRerender`. React is an optional peer dependency
  * and is only needed when importing `nexus-state/react`.
- * @param options initial state and optional action creator, action slice or action slices.
- * @returns a `ReactNexus` instance.
+ * @param options initial state, optional action and computed slices, and named store dependencies.
+ * @param options.computed pure synchronous formulas receiving state, sibling values and dependency values.
+ * @param options.deps stores exposed by name to formulas and actions.
+ * @returns a `ReactNexus` instance with optional computed handles. Use `useSyncExternalStore` for reactive computed reads.
  * @example
  * ```tsx
  * import { createReactNexus } from "nexus-state/react";
@@ -58,6 +60,7 @@ function createReactNexus<
 >(
   options: ComputedOptions<S, C, R, A>
 ): ReactNexus<S, A> & { readonly computed: ComputedHandles<ComputedValues<C>> };
+/** Read named dependencies from the fourth action argument or from this.deps in methods. */
 function createReactNexus<S extends RecordAny, R extends StoreDependencies, A extends RecordAny = {}>(
   options: DepsOptions<S, R, A>
 ): ReactNexus<S, A>;

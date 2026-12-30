@@ -222,7 +222,7 @@ type ActsCreateUnion<S, A> = ActsCreate<S, A> | ActsPart<S, A> | ActsPart<S, A>[
 /**---
  * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
  * ### ***NexusOptions***:
- * configuration object accepted by `createNexus` and `createReactNexus`.
+ * Base store configuration for state and actions. Use `ComputedOptions` for stores with calculated fields.
  * @property state initial state object used by the store and by `reset`.
  * @property acts optional action creator, action slice or array of action slices.
  * @example
@@ -440,10 +440,18 @@ interface ReactNexus<S, A = Record<string, never>> extends Nexus<S, A> {
 
 type Source<S extends RecordAny> = Pick<Nexus<S, never>, "get" | "subscribe">;
 type StoreDependencies = Record<string, Source<RecordAny>>;
+/** A lazy, read-only field shared by all subscribers. */
 type ComputedHandle<T> = {
+    /** Read the current result. Calculation errors propagate to the caller. */
     readonly get: () => T;
+    /**
+     * Observe changes after the initial read. Equal results use Object.is.
+     * The optional error callback receives calculation failures.
+     * @returns a function that stops this subscription.
+     */
     readonly subscribe: (next: Observer<T>, error?: Observer<unknown>) => () => void;
 };
+/** Public handles keyed by the names of the computed fields. */
 type ComputedHandles<D> = {
     readonly [K in keyof D]: ComputedHandle<D[K]>;
 };
@@ -464,6 +472,7 @@ type Results<C> = {
     [K in keyof C]: C[K] extends (...args: never[]) => infer V ? V : never;
 };
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void ? I : never;
+/** Result values inferred from a single group or an array of computed groups. */
 type ComputedValues<C> = Results<C extends readonly unknown[] ? UnionToIntersection<C[number]> : C>;
 type Definition<S, R> = Record<string, (state: Readonly<S>, values: never, deps: Values<R>) => unknown>;
 type Definitions<S, R> = Definition<S, R> | readonly Definition<S, R>[];
@@ -477,6 +486,7 @@ type ActionContext<A, R> = A & ([R] extends [never] ? {} : {
     readonly deps: Values<R>;
 });
 type Factory<S, A, D, R, Output> = (this: ActionContext<A, R>, get: Getter<S>, set: Setter<S>, computed: ComputedHandles<D>, deps: Values<R>) => Output & ReservedActions<R> & ThisType<ActionContext<A, R>>;
+/** Action slice factory receiving get, set, computed handles and dependency values. */
 type ComputedAction<S, A, D, R = never> = Factory<S, A, D, R, Partial<A>>;
 type Actions<S, A, D, R> = ((get: Getter<S>, set: Setter<S>, computed: ComputedHandles<D>, deps: Values<R>) => A & ReservedActions<R> & ThisType<ActionContext<A, R>>) | readonly ComputedAction<S, A, D, R>[];
 type DepsOptions<S, R, A> = {
@@ -485,9 +495,12 @@ type DepsOptions<S, R, A> = {
     computed?: never;
     acts?: Actions<S, A, {}, R>;
 };
+/** Store configuration with calculated fields and optional external stores. */
 type ComputedOptions<S, C, R, A> = {
     state: S;
+    /** Expose current state and computed values from other stores by name. */
     deps?: R;
+    /** Define read-only fields that track synchronous reads and share cached results. */
     computed: C & Partial<Record<Extract<keyof ComputedValues<C>, keyof S>, never>> & ThisType<Context<S, ComputedValues<C>, R>>;
     acts?: Actions<S, A, ComputedValues<C>, R>;
 };
@@ -500,8 +513,10 @@ type ComputedOptions<S, C, R, A> = {
  * `createReactNexus` returns the full framework-agnostic nexus API plus
  * `use`, `useSelector` and `useRerender`. React is an optional peer dependency
  * and is only needed when importing `nexus-state/react`.
- * @param options initial state and optional action creator, action slice or action slices.
- * @returns a `ReactNexus` instance.
+ * @param options initial state, optional action and computed slices, and named store dependencies.
+ * @param options.computed pure synchronous formulas receiving state, sibling values and dependency values.
+ * @param options.deps stores exposed by name to formulas and actions.
+ * @returns a `ReactNexus` instance with optional computed handles. Use `useSyncExternalStore` for reactive computed reads.
  * @example
  * ```tsx
  * import { createReactNexus } from "nexus-state/react";
@@ -524,6 +539,7 @@ type ComputedOptions<S, C, R, A> = {
 declare function createReactNexus<S extends RecordAny, C extends Definitions<S, R>, R extends StoreDependencies = never, A extends RecordAny = {}>(options: ComputedOptions<S, C, R, A>): ReactNexus<S, A> & {
     readonly computed: ComputedHandles<ComputedValues<C>>;
 };
+/** Read named dependencies from the fourth action argument or from this.deps in methods. */
 declare function createReactNexus<S extends RecordAny, R extends StoreDependencies, A extends RecordAny = {}>(options: DepsOptions<S, R, A>): ReactNexus<S, A>;
 declare function createReactNexus<S extends RecordAny, A extends RecordAny>(options: {
     state: S;
