@@ -1049,11 +1049,7 @@ function Counter() {
 
 <h2></h2>
 
-### License
-
-[MIT](./LICENSE)
-
-## Nexus DevTools preview
+### Nexus DevTools preview
 
 The optional development ESM condition for the core and React entry points
 supports the Nexus DevTools browser panel. No application import is required.
@@ -1066,7 +1062,9 @@ subscriber is installed. Stop restores normal notification for recorded
 stores. The default ESM and CommonJS builds omit the inspector entirely.
 
 The panel lists top-level field names, types, subscription counts and the keys
-in each notification after middleware and batching. An action can touch a key
+in each notification after middleware and batching. For computed fields the
+panel reads names and direct subscription counts without calling formulas,
+creating lazy handles or reading their cached values. An action can touch a key
 and restore its original value before the batch ends. The notification lists
 touched keys, not a final state diff. State values and update context metadata
 are excluded. Names can still disclose application structure.
@@ -1086,3 +1084,7 @@ For a batched action the inspector records the entry-point action name
 when it passes the diagnostic label filter. Caller-provided context sources,
 metadata and arguments are excluded. Nested notifications restore the outer
 sequence even when an observer throws. The scope ends when dispatch returns.
+
+### License
+
+[MIT](./LICENSE)

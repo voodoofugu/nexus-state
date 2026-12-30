@@ -21,7 +21,7 @@ const makePlugins = (clean, diagnostics = false) => [
   ...(!diagnostics ? [{
     name: "omit-inspector",
     transform(_, id) {
-      if (id.endsWith("/src/inspector.ts")) return "export const instrument = undefined;";
+      if (id.endsWith("/src/inspector.ts")) return "export const instrument = undefined, observedComputed = undefined;";
     },
   }] : []),
   terser({

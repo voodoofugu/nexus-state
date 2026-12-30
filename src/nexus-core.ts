@@ -166,8 +166,6 @@ function createNexus<
     return key !== undefined ? state[key] : state;
   }
 
-  if (instrument) instrument<S, Observer<S>>(get, listeners, notify, fn => { notify = fn; });
-
   // Batching: one `set` with several keys notifies subscribers once — that is
   // the primary way to batch. Actions add automatic batching on top (see the
   // acts wrapper below) for the synchronous `set` calls made inside them.
@@ -303,6 +301,8 @@ function createNexus<
     ? setupComputed({ get, subscribe }, options.computed ?? {}, options.deps)
     : undefined;
   const derived = options.computed ? setup?.handles : undefined;
+
+  if (instrument) instrument<S, Observer<S>>(get, listeners, notify, fn => { notify = fn; }, derived);
 
   // --- assemble acts ---
   const acts = {} as A;

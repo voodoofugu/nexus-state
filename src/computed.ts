@@ -1,3 +1,4 @@
+import { observedComputed } from "./inspector";
 import { stateError } from "./errors";
 import { track } from "./track";
 import type {
@@ -340,6 +341,7 @@ function computed<S extends RecordAny, T>(
   function update(_: unknown, ctx?: UpdateContext) {
     if (listeners?.size) refresh(ctx);
   }
+  if (observedComputed) observedComputed.set(get, () => listeners?.size ?? 0);
   return {
     get,
     subscribe(next: Observer<T>, error?: Observer<unknown>) {

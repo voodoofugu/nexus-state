@@ -3,6 +3,12 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- Support opt-in store inspection in development ESM builds of the core and React entry points.
+  Report batched notifications, action names and direct subscription counts for raw and computed fields.
+  The default ESM and CommonJS builds omit the inspector.
+
 ## 4.1.1 — 2026-12-30
 
 ### Documentation

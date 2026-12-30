@@ -92,3 +92,21 @@ it("restores notification scope across nested dispatches and thrown observers", 
   expect(api().active).toBe(0);
   expect(JSON.stringify(api().read())).not.toContain("private-source");
 });
+
+it("reports direct computed subscribers without evaluating or subscribing to fields", () => {
+  Reflect.set(window, request, true);
+  const formula = vi.fn((state: { n: number }) => state.n * 2);
+  const store = createNexus({ state: { n: 1 }, computed: { double: formula } });
+  const field = () => api().read(0, 1).fields[1];
+  expect(field()).toEqual({ key: "double", kind: "computed", subscriptions: 0 });
+  expect(Object.getOwnPropertyDescriptor(store.computed, "double")?.get).toBeDefined();
+  expect(formula).not.toHaveBeenCalled();
+  const off = store.computed.double.subscribe(() => {});
+  expect(field().subscriptions).toBe(1);
+  expect(formula).toHaveBeenCalledTimes(1);
+  off();
+  expect(field().subscriptions).toBe(0);
+  expect(api().read(0, 1).fields[0].subscriptions).toBe(0);
+  api().stop();
+  expect(store.computed.double.get()).toBe(2);
+});

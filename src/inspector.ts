@@ -18,7 +18,11 @@ const safe = (key: PropertyKey) =>
     ? key
     : "anonymous";
 
+// Do not instantiate lazy handles or retain a store just to inspect it.
+export let observedComputed: WeakMap<object, () => number> | undefined;
+
 function recording() {
+  observedComputed = new WeakMap();
   const stores = new Map<number, RecordEntry>();
   const events: Change[] = [];
   let active = 0;
@@ -33,6 +37,7 @@ function recording() {
     Reflect.deleteProperty(window, sessionKey);
     Reflect.deleteProperty(window, request);
     current = undefined;
+    observedComputed = undefined;
   }
   function keepAlive() {
     window.clearTimeout(timer);
@@ -117,6 +122,7 @@ export function instrument<S extends object, C>(
     action?: string,
   ) => void,
   install: (fn: typeof notify) => void,
+  handles?: object,
 ) {
   if (
     typeof window === "undefined" ||
@@ -155,6 +161,18 @@ export function instrument<S extends object, C>(
               subscriptions: listeners.get(key as keyof S)?.size ?? 0,
             };
           });
+        if (handles && fields.length < 500) {
+          for (const key of Object.keys(handles)) {
+            if (fields.length === 500) break;
+            const handle = Object.getOwnPropertyDescriptor(handles, key)?.value;
+            const reader = handle && Object.getOwnPropertyDescriptor(handle, "get")?.value;
+            fields.push({
+              key: safe(key),
+              kind: "computed",
+              subscriptions: observedComputed?.get(reader)?.() ?? 0,
+            });
+          }
+        }
         return [
           ...fields,
           {
