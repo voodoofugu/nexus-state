@@ -3,8 +3,24 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
-The API is settled as of 4.0.0. No further additions are planned; anything
-breaking would arrive as a new major.
+## 4.1.0 — Unreleased
+
+### Added
+
+- Declare lazy, read-only computed fields on `createNexus` and `createReactNexus`.
+  Each store caches results independently, tracks branches and nested reads,
+  and shares subscriptions across consumers of a field.
+- Read computed handles in action factories, including typed `createActs` slices.
+  Subscribe with an optional error callback and preserve the update context.
+- Compose reusable field groups with `createComputed` and arrays. Both arrow
+  functions and methods with `this` are supported. Named dependencies expose
+  fields from other stores.
+
+### Compatibility
+
+- Existing state and action APIs remain available. Computed keys must be unique
+  and stay outside raw state and persisted snapshots. The core bundle now
+  includes the computation engine even for stores without declarations.
 
 ## 4.0.3 — 2026-12-12
 

@@ -1,3 +1,11 @@
+import { setupComputed } from "./computed";
+import type {
+  ComputedOptions,
+  ComputedValues,
+  ComputedHandles,
+  StoreDependencies,
+  Definitions,
+} from "./computed";
 import type {
   Setter,
   Getter,
@@ -63,6 +71,14 @@ function snapshot<T>(value: T): T {
  * nexus.get("count"); // number
  * ```
  */
+function createNexus<
+  S extends RecordAny,
+  C extends Definitions<S, R>,
+  R extends StoreDependencies = {},
+  A extends RecordAny = {},
+>(
+  options: ComputedOptions<S, C, R, A>
+): Nexus<S, A> & { readonly computed: ComputedHandles<ComputedValues<C>> };
 function createNexus<S extends RecordAny, A extends RecordAny>(options: {
   state: S;
   acts: ActsCreate<S, A>;
@@ -76,12 +92,17 @@ function createNexus<S extends RecordAny>(options: {
 }): Nexus<S, Record<string, never>>;
 function createNexus<
   S extends RecordAny = RecordAny,
-  A extends RecordAny = Record<string, never>
+  A extends RecordAny = Record<string, never>,
 >(options: NexusOptions<S, A>): Nexus<S, A>;
 function createNexus<
   S extends RecordAny = RecordAny,
-  A extends RecordAny = Record<string, never>
->(options: NexusOptions<S, A>): Nexus<S, A> {
+  A extends RecordAny = Record<string, never>,
+>(input: unknown): Nexus<S, A> {
+  const options = input as NexusOptions<S, A> & {
+    computed?: Definitions<S, StoreDependencies>;
+    dependencies?: StoreDependencies;
+  };
+
   const { state: initialState, acts: actionsCreator } = options;
 
   // Independent deep copies: the pristine snapshot for `reset`, and the live
@@ -153,6 +174,7 @@ function createNexus<
     const changedKeys: (keyof S)[] = [];
     for (const key in nextState) {
       if (Object.prototype.hasOwnProperty.call(nextState, key)) {
+        if (derived && key in derived) throw Error("Read-only computed field " + key);
         if (prevState[key] !== nextState[key]) changedKeys.push(key as keyof S);
       }
     }
@@ -252,13 +274,19 @@ function createNexus<
     };
   };
 
+  const derived = options.computed
+    ? setupComputed({ get, subscribe }, options.computed, options.dependencies)
+    : undefined;
+
   // --- assemble acts ---
   const acts = {} as A;
 
   const runFactory = (
-    factory: (this: A, get: Getter<S>, set: Setter<S>) => unknown
+    factory: (this: A, get: Getter<S>, set: Setter<S>, computed?: typeof derived) => unknown
   ) => {
-    const partial = factory.call(acts, get, set);
+    const partial = derived
+      ? factory.call(acts, get, set, derived)
+      : factory.call(acts, get, set);
     if (partial && typeof partial === "object") Object.assign(acts, partial);
   };
 
@@ -288,6 +316,7 @@ function createNexus<
     subscribe,
     middleware,
     acts,
+    ...(derived ? { computed: derived } : {}),
   };
 }
 

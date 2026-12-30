@@ -1,0 +1,350 @@
+import { track } from "./track";
+import type {
+  Dependencies,
+  Getter,
+  Nexus,
+  Observer,
+  RecordAny,
+  Setter,
+  UpdateContext,
+} from "./types/core";
+
+type Source<S extends RecordAny> = Pick<Nexus<S, never>, "get" | "subscribe">;
+export type StoreDependencies = Record<string, Source<RecordAny>>;
+export type ComputedHandle<T> = {
+  readonly get: () => T;
+  readonly subscribe: (next: Observer<T>, error?: Observer<unknown>) => () => void;
+};
+export type ComputedHandles<D> = { readonly [K in keyof D]: ComputedHandle<D[K]> };
+type Values<R> = {
+  readonly [K in keyof R]: R[K] extends {
+    get: Getter<infer S>;
+    computed: ComputedHandles<infer D>;
+  }
+    ? Readonly<S & D>
+    : R[K] extends { get: Getter<infer S> }
+      ? Readonly<S>
+      : never;
+};
+type Context<S, D, R> = {
+  readonly state: Readonly<S>;
+  readonly computed: Readonly<D>;
+  readonly dependencies: Values<R>;
+};
+/** Typed definitions for reusable or mixed arrow and method slices. */
+export type Computed<S, D, R extends StoreDependencies = {}> = {
+  [K in keyof D]: (
+    this: Context<S, D, R>,
+    state: Readonly<S>,
+    computed: Readonly<D>,
+    dependencies: Values<R>
+  ) => D[K];
+};
+type Results<C> = { [K in keyof C]: C[K] extends (...args: never[]) => infer V ? V : never };
+type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (
+  x: infer I
+) => void
+  ? I
+  : never;
+export type ComputedValues<C> = Results<
+  C extends readonly unknown[] ? UnionToIntersection<C[number]> : C
+>;
+type Definition<S, R> = Record<
+  string,
+  (state: Readonly<S>, values: never, dependencies: Values<R>) => unknown
+>;
+export type Definitions<S, R> = Definition<S, R> | readonly Definition<S, R>[];
+export type ComputedAction<S, A, D> = (
+  this: A,
+  get: Getter<S>,
+  set: Setter<S>,
+  computed: ComputedHandles<D>
+) => Partial<A>;
+export type ComputedOptions<S, C, R, A> = {
+  state: S;
+  dependencies?: R;
+  computed: C &
+    Partial<Record<Extract<keyof ComputedValues<C>, keyof S>, never>> &
+    ThisType<Context<S, ComputedValues<C>, R>>;
+  acts?:
+    | ((get: Getter<S>, set: Setter<S>, computed: ComputedHandles<ComputedValues<C>>) => A)
+    | readonly ComputedAction<S, A, ComputedValues<C>>[];
+};
+
+/** Group definitions into a reusable slice. The two-argument form infers sibling method results. */
+export function createComputed<S extends RecordAny, C>(
+  state: S,
+  methods: C & ThisType<Context<S, Results<C>, {}>>
+): Computed<S, Results<C>>;
+export function createComputed<
+  const C extends readonly Record<string, (...args: never[]) => unknown>[],
+>(definitions: C): C;
+export function createComputed<S, D, R extends StoreDependencies = {}>(
+  definitions: Computed<S, D, R>
+): Computed<S, D, R>;
+export function createComputed(first: unknown, second?: unknown) {
+  return second ?? first;
+}
+// A projection records synchronous reads only. Restore the parent in finally,
+// including when a nested read fails.
+type Upstream = {
+  watch: (fn: Observer<unknown>, keys: string[]) => () => void;
+  keys: string[];
+};
+type Graph = Map<object, Upstream>;
+type Projection = {
+  read: () => unknown;
+  collect: (graph: Graph, seen: Set<Projection>) => void;
+};
+let record: ((node: Projection, value: unknown) => void) | undefined;
+// A diamond may reach one node through several paths in a single read.
+let traversal = 0;
+
+function computed<S extends RecordAny, T>(
+  source: Source<S>,
+  project: (state: Readonly<S>) => T
+) {
+  let inputs: unknown[] | undefined;
+  let enumerated: WeakSet<S> | undefined;
+  let value: T;
+  let keys: Dependencies<S> = [];
+  let children: Map<Projection, unknown> | undefined;
+  let evaluating = false;
+  let checked = -1;
+  let failure: { traversal: number; error: unknown } | undefined;
+  const node: Projection = { read, collect };
+
+  function collect(graph: Graph, seen: Set<Projection>) {
+    if (seen.has(node)) return;
+    seen.add(node);
+    if (keys.length) {
+      let entry = graph.get(source);
+      if (!entry) {
+        entry = { watch: source.subscribe, keys: [] };
+        graph.set(source, entry);
+      }
+      for (const key of keys) {
+        if (key === "*") entry.keys = ["*"];
+        else if (entry.keys[0] !== "*" && !entry.keys.includes(String(key)))
+          entry.keys.push(String(key));
+      }
+    }
+    children?.forEach((_, child) => child.collect(graph, seen));
+  }
+  function read(): T {
+    if (evaluating) throw Error("Computed cycle");
+    if (checked === traversal) return value;
+    if (failure?.traversal === traversal) throw failure.error;
+    failure = undefined;
+    const state = source.get();
+    const parent = record;
+    evaluating = true;
+    try {
+      let valid =
+        enumerated?.has(state) ||
+        inputs?.every((input, i) => Object.is(input, state[keys[i]!]));
+      if (valid && children) {
+        for (const [child, previous] of children) {
+          try {
+            if (Object.is(previous, child.read())) continue;
+          } catch {
+            // Let the projection apply its own fallback for a failed child.
+          }
+          valid = false;
+          break;
+        }
+      }
+      if (!valid) {
+        children = undefined;
+        record = (child, input) => {
+          (children ??= new Map()).set(child, input);
+        };
+        const result = track(state, (proxy) => {
+          const output = project(proxy);
+          if ((output as unknown) !== proxy) return output;
+          // Returning the entire state depends on all fields.
+          Object.keys(proxy);
+          return state as unknown as T;
+        });
+        keys = result.keys;
+        enumerated = keys[0] === "*" ? new WeakSet([state]) : undefined;
+        inputs = enumerated ? undefined : keys.map((key) => state[key]);
+        value = result.value;
+      }
+      checked = traversal;
+      return value;
+    } catch (error) {
+      failure = { traversal, error };
+      keys = ["*"];
+      inputs = undefined;
+      enumerated = undefined;
+      throw error;
+    } finally {
+      evaluating = false;
+      record = parent;
+    }
+  }
+  function get(): T {
+    if (!record) {
+      traversal++;
+      return read();
+    }
+    const parent = record;
+    try {
+      const result = read();
+      parent(node, result);
+      return result;
+    } catch (error) {
+      // Preserve the edge so a failed dependency can trigger recovery.
+      parent(node, Symbol());
+      throw error;
+    }
+  }
+
+  let sequence = 0;
+  let listeners: Map<number, Observer<T>> | undefined;
+  let errors: Map<number, Observer<unknown>> | undefined;
+  let connected: Map<object, { keys: string[]; off: () => void }> | undefined;
+  let last: T | undefined;
+  let failed = false;
+  let revision = 0;
+
+  function connect() {
+    const graph: Graph = new Map();
+    collect(graph, new Set());
+    connected ??= new Map();
+    connected.forEach(({ keys, off }, store) => {
+      const next = graph.get(store)?.keys;
+      if (next && keys.length === next.length && keys.every((k) => next.includes(k))) {
+        graph.delete(store);
+      } else {
+        off();
+        connected!.delete(store);
+      }
+    });
+    graph.forEach(({ keys, watch }, store) => {
+      connected!.set(store, { keys, off: watch(update, keys) });
+    });
+  }
+  function deliver<V>(fn: Observer<V>, data: V, ctx?: UpdateContext) {
+    try {
+      fn(data, ctx);
+    } catch (error) {
+      console.error(error);
+    }
+  }
+  function refresh(ctx?: UpdateContext, initial = false) {
+    try {
+      const result = get();
+      connect();
+      const changed = failed || !Object.is(last, result);
+      failed = false;
+      last = result;
+      if (changed && !initial) {
+        const version = ++revision;
+        for (const [id, fn] of Array.from(listeners!)) {
+          // A listener can issue another write or unsubscribe a peer.
+          if (revision !== version) break;
+          if (listeners?.has(id)) deliver(fn, result, ctx);
+        }
+      }
+    } catch (error) {
+      revision++;
+      failed = true;
+      connect();
+      if ((errors?.size ?? 0) < listeners!.size) console.error(error);
+      if (errors) Array.from(errors.values()).forEach((fn) => deliver(fn, error, ctx));
+    }
+  }
+  function update(_: unknown, ctx?: UpdateContext) {
+    if (listeners?.size) refresh(ctx);
+  }
+  return {
+    get,
+    subscribe(next: Observer<T>, error?: Observer<unknown>) {
+      const id = ++sequence;
+      (listeners ??= new Map()).set(id, next);
+      if (error) (errors ??= new Map()).set(id, error);
+      if (listeners.size === 1) refresh(undefined, true);
+      return () => {
+        errors?.delete(id);
+        if (listeners?.delete(id) && !listeners.size) {
+          last = undefined;
+          errors = undefined;
+          connected?.forEach((entry) => entry.off());
+          connected = undefined;
+          listeners = undefined;
+        }
+      };
+    },
+  };
+}
+
+function dependencyViews(stores: StoreDependencies) {
+  const result: RecordAny = Object.create(null);
+  for (const name of Object.keys(stores)) {
+    const store = stores[name] as Source<RecordAny> & {
+      computed?: ComputedHandles<RecordAny>;
+    };
+    const view: RecordAny = Object.create(null);
+    for (const key of Object.keys(store.get())) {
+      let handle: ComputedHandle<unknown> | undefined;
+      Object.defineProperty(view, key, {
+        enumerable: true,
+        get: () => (handle ??= computed(store, (s) => s[key])).get(),
+      });
+    }
+    for (const key of Object.keys(store.computed ?? {})) {
+      Object.defineProperty(view, key, {
+        enumerable: true,
+        get: () => store.computed![key].get(),
+      });
+    }
+    result[name] = view;
+  }
+  return result;
+}
+
+export function setupComputed<S extends RecordAny>(
+  source: Source<S>,
+  definitions: Definitions<S, StoreDependencies>,
+  stores?: StoreDependencies
+) {
+  const handles: Record<string, ComputedHandle<unknown>> = Object.create(null);
+  const values: RecordAny = Object.create(null);
+  const dependencies = dependencyViews(stores ?? {});
+  const slices = Array.isArray(definitions) ? definitions : [definitions];
+  for (const slice of slices) {
+    for (const key of Object.keys(slice)) {
+      if (key === "*" || key in handles || key in source.get())
+        throw Error("Conflicting computed field " + key);
+      const project = slice[key];
+      if (typeof project !== "function")
+        throw TypeError("Expected a function for computed field " + key);
+      Object.defineProperty(handles, key, {
+        enumerable: true,
+        configurable: true,
+        get() {
+          const handle = Object.freeze(
+            computed(source, (state) =>
+              project.call(
+                { state, computed: values, dependencies },
+                state,
+                values,
+                dependencies
+              )
+            )
+          );
+          Object.defineProperty(handles, key, {
+            value: handle,
+            enumerable: true,
+            configurable: false,
+          });
+          return handle;
+        },
+      });
+      Object.defineProperty(values, key, { enumerable: true, get: () => handles[key].get() });
+    }
+  }
+  return handles;
+}

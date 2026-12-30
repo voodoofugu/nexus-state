@@ -28,7 +28,7 @@ type KnownSource = "manual" | "storage" | "server" | "external" | "reset";
  * nexus.set({ count: 0 }, { source: "reset" });
  * ```
  */
-type Source = KnownSource | (string & {});
+type Source$1 = KnownSource | (string & {});
 /**---
  * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
  * ### ***UpdateContext***:
@@ -46,7 +46,7 @@ type Source = KnownSource | (string & {});
  * ```
  */
 type UpdateContext = {
-    source: Source;
+    source: Source$1;
     meta?: RecordAny;
 };
 /**---
@@ -62,7 +62,7 @@ type UpdateContext = {
  * set({ count: 1 }, { source: "manual", meta: { button: "plus" } });
  * ```
  */
-type SetContext = Source | UpdateContext;
+type SetContext = Source$1 | UpdateContext;
 /**---
  * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
  * ### ***Setter***:
@@ -356,6 +356,51 @@ interface Nexus<S, A = Record<string, never>> {
     acts: A;
 }
 
+type Source<S extends RecordAny> = Pick<Nexus<S, never>, "get" | "subscribe">;
+type StoreDependencies = Record<string, Source<RecordAny>>;
+type ComputedHandle<T> = {
+    readonly get: () => T;
+    readonly subscribe: (next: Observer<T>, error?: Observer<unknown>) => () => void;
+};
+type ComputedHandles<D> = {
+    readonly [K in keyof D]: ComputedHandle<D[K]>;
+};
+type Values<R> = {
+    readonly [K in keyof R]: R[K] extends {
+        get: Getter<infer S>;
+        computed: ComputedHandles<infer D>;
+    } ? Readonly<S & D> : R[K] extends {
+        get: Getter<infer S>;
+    } ? Readonly<S> : never;
+};
+type Context<S, D, R> = {
+    readonly state: Readonly<S>;
+    readonly computed: Readonly<D>;
+    readonly dependencies: Values<R>;
+};
+/** Typed definitions for reusable or mixed arrow and method slices. */
+type Computed<S, D, R extends StoreDependencies = {}> = {
+    [K in keyof D]: (this: Context<S, D, R>, state: Readonly<S>, computed: Readonly<D>, dependencies: Values<R>) => D[K];
+};
+type Results<C> = {
+    [K in keyof C]: C[K] extends (...args: never[]) => infer V ? V : never;
+};
+type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void ? I : never;
+type ComputedValues<C> = Results<C extends readonly unknown[] ? UnionToIntersection<C[number]> : C>;
+type Definition<S, R> = Record<string, (state: Readonly<S>, values: never, dependencies: Values<R>) => unknown>;
+type Definitions<S, R> = Definition<S, R> | readonly Definition<S, R>[];
+type ComputedAction<S, A, D> = (this: A, get: Getter<S>, set: Setter<S>, computed: ComputedHandles<D>) => Partial<A>;
+type ComputedOptions<S, C, R, A> = {
+    state: S;
+    dependencies?: R;
+    computed: C & Partial<Record<Extract<keyof ComputedValues<C>, keyof S>, never>> & ThisType<Context<S, ComputedValues<C>, R>>;
+    acts?: ((get: Getter<S>, set: Setter<S>, computed: ComputedHandles<ComputedValues<C>>) => A) | readonly ComputedAction<S, A, ComputedValues<C>>[];
+};
+/** Group definitions into a reusable slice. The two-argument form infers sibling method results. */
+declare function createComputed<S extends RecordAny, C>(state: S, methods: C & ThisType<Context<S, Results<C>, {}>>): Computed<S, Results<C>>;
+declare function createComputed<const C extends readonly Record<string, (...args: never[]) => unknown>[]>(definitions: C): C;
+declare function createComputed<S, D, R extends StoreDependencies = {}>(definitions: Computed<S, D, R>): Computed<S, D, R>;
+
 /**---
  * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
  * ### ***createNexus***:
@@ -383,6 +428,9 @@ interface Nexus<S, A = Record<string, never>> {
  * nexus.get("count"); // number
  * ```
  */
+declare function createNexus<S extends RecordAny, C extends Definitions<S, R>, R extends StoreDependencies = {}, A extends RecordAny = {}>(options: ComputedOptions<S, C, R, A>): Nexus<S, A> & {
+    readonly computed: ComputedHandles<ComputedValues<C>>;
+};
 declare function createNexus<S extends RecordAny, A extends RecordAny>(options: {
     state: S;
     acts: ActsCreate<S, A>;
@@ -435,6 +483,7 @@ declare function createNexus<S extends RecordAny = RecordAny, A extends RecordAn
  * ```
  */
 declare function createActs<S extends RecordAny, A extends RecordAny = RecordAny>(create: (this: A, get: Getter<S>, set: Setter<S>) => Partial<A> & ThisType<A>): ActsPart<S, A>;
+declare function createActs<S extends RecordAny, A extends RecordAny, D extends RecordAny>(create: ComputedAction<S, A, D>): ComputedAction<S, A, D>;
 
 /**---
  * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
@@ -589,5 +638,5 @@ interface PersistOptions<S> {
  */
 declare function persist<S extends RecordAny, A extends RecordAny>(nexus: Nexus<S, A>, options: PersistOptions<S>): () => void;
 
-export { createActs, createNexus, persist };
-export type { ActsCreate, ActsCreateUnion, ActsPart, Dependencies, EqualityFn, Getter, Middleware, Nexus, NexusOptions, Observer, PersistOptions, PersistStorage, SetContext, Setter, Source, UpdateContext };
+export { createActs, createComputed, createNexus, persist };
+export type { ActsCreate, ActsCreateUnion, ActsPart, Computed, ComputedAction, ComputedHandle, ComputedHandles, ComputedOptions, ComputedValues, Dependencies, EqualityFn, Getter, Middleware, Nexus, NexusOptions, Observer, PersistOptions, PersistStorage, SetContext, Setter, Source$1 as Source, UpdateContext };

@@ -1,3 +1,10 @@
+import type {
+  ComputedOptions,
+  ComputedValues,
+  ComputedHandles,
+  StoreDependencies,
+  Definitions,
+} from "./computed";
 import { useSyncExternalStore, useCallback, useReducer, useRef } from "react";
 import createNexus from "./nexus-core";
 import { sameValue, shallow } from "./shallow";
@@ -42,6 +49,14 @@ import type {
  * }
  * ```
  */
+function createReactNexus<
+  S extends RecordAny,
+  C extends Definitions<S, R>,
+  R extends StoreDependencies = {},
+  A extends RecordAny = {},
+>(
+  options: ComputedOptions<S, C, R, A>
+): ReactNexus<S, A> & { readonly computed: ComputedHandles<ComputedValues<C>> };
 function createReactNexus<S extends RecordAny, A extends RecordAny>(options: {
   state: S;
   acts: ActsCreate<S, A>;
@@ -55,12 +70,13 @@ function createReactNexus<S extends RecordAny>(options: {
 }): ReactNexus<S, Record<string, never>>;
 function createReactNexus<
   S extends RecordAny = RecordAny,
-  A extends RecordAny = Record<string, never>
+  A extends RecordAny = Record<string, never>,
 >(options: NexusOptions<S, A>): ReactNexus<S, A>;
 function createReactNexus<
   S extends RecordAny = RecordAny,
-  A extends RecordAny = Record<string, never>
->(options: NexusOptions<S, A>): ReactNexus<S, A> {
+  A extends RecordAny = Record<string, never>,
+>(input: unknown): ReactNexus<S, A> {
+  const options = input as NexusOptions<S, A>;
   const nexus = createNexus<S, A>(options);
 
   // --- force a component re-render (for refs / non-reactive values) ---

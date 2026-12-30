@@ -28,7 +28,7 @@ type KnownSource = "manual" | "storage" | "server" | "external" | "reset";
  * nexus.set({ count: 0 }, { source: "reset" });
  * ```
  */
-type Source = KnownSource | (string & {});
+type Source$1 = KnownSource | (string & {});
 /**---
  * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
  * ### ***UpdateContext***:
@@ -46,7 +46,7 @@ type Source = KnownSource | (string & {});
  * ```
  */
 type UpdateContext = {
-    source: Source;
+    source: Source$1;
     meta?: RecordAny;
 };
 /**---
@@ -62,7 +62,7 @@ type UpdateContext = {
  * set({ count: 1 }, { source: "manual", meta: { button: "plus" } });
  * ```
  */
-type SetContext = Source | UpdateContext;
+type SetContext = Source$1 | UpdateContext;
 /**---
  * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
  * ### ***Setter***:
@@ -438,6 +438,43 @@ interface ReactNexus<S, A = Record<string, never>> extends Nexus<S, A> {
     useRerender(): () => void;
 }
 
+type Source<S extends RecordAny> = Pick<Nexus<S, never>, "get" | "subscribe">;
+type StoreDependencies = Record<string, Source<RecordAny>>;
+type ComputedHandle<T> = {
+    readonly get: () => T;
+    readonly subscribe: (next: Observer<T>, error?: Observer<unknown>) => () => void;
+};
+type ComputedHandles<D> = {
+    readonly [K in keyof D]: ComputedHandle<D[K]>;
+};
+type Values<R> = {
+    readonly [K in keyof R]: R[K] extends {
+        get: Getter<infer S>;
+        computed: ComputedHandles<infer D>;
+    } ? Readonly<S & D> : R[K] extends {
+        get: Getter<infer S>;
+    } ? Readonly<S> : never;
+};
+type Context<S, D, R> = {
+    readonly state: Readonly<S>;
+    readonly computed: Readonly<D>;
+    readonly dependencies: Values<R>;
+};
+type Results<C> = {
+    [K in keyof C]: C[K] extends (...args: never[]) => infer V ? V : never;
+};
+type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void ? I : never;
+type ComputedValues<C> = Results<C extends readonly unknown[] ? UnionToIntersection<C[number]> : C>;
+type Definition<S, R> = Record<string, (state: Readonly<S>, values: never, dependencies: Values<R>) => unknown>;
+type Definitions<S, R> = Definition<S, R> | readonly Definition<S, R>[];
+type ComputedAction<S, A, D> = (this: A, get: Getter<S>, set: Setter<S>, computed: ComputedHandles<D>) => Partial<A>;
+type ComputedOptions<S, C, R, A> = {
+    state: S;
+    dependencies?: R;
+    computed: C & Partial<Record<Extract<keyof ComputedValues<C>, keyof S>, never>> & ThisType<Context<S, ComputedValues<C>, R>>;
+    acts?: ((get: Getter<S>, set: Setter<S>, computed: ComputedHandles<ComputedValues<C>>) => A) | readonly ComputedAction<S, A, ComputedValues<C>>[];
+};
+
 /**---
  * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
  * ### ***createReactNexus***:
@@ -467,6 +504,9 @@ interface ReactNexus<S, A = Record<string, never>> extends Nexus<S, A> {
  * }
  * ```
  */
+declare function createReactNexus<S extends RecordAny, C extends Definitions<S, R>, R extends StoreDependencies = {}, A extends RecordAny = {}>(options: ComputedOptions<S, C, R, A>): ReactNexus<S, A> & {
+    readonly computed: ComputedHandles<ComputedValues<C>>;
+};
 declare function createReactNexus<S extends RecordAny, A extends RecordAny>(options: {
     state: S;
     acts: ActsCreate<S, A>;

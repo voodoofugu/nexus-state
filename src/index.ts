@@ -20,3 +20,12 @@ export type {
   NexusOptions,
 } from "./types/core";
 export type { PersistStorage, PersistOptions } from "./persist";
+export { createComputed } from "./computed";
+export type {
+  Computed,
+  ComputedHandle,
+  ComputedHandles,
+  ComputedOptions,
+  ComputedValues,
+  ComputedAction,
+} from "./computed";

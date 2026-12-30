@@ -1,3 +1,4 @@
+import type { ComputedAction } from "./computed";
 import type { Setter, Getter, RecordAny, ActsPart } from "./types/core";
 
 /**---
@@ -40,10 +41,14 @@ import type { Setter, Getter, RecordAny, ActsPart } from "./types/core";
  */
 function createActs<S extends RecordAny, A extends RecordAny = RecordAny>(
   create: (this: A, get: Getter<S>, set: Setter<S>) => Partial<A> & ThisType<A>
-): ActsPart<S, A> {
-  return function (this: A, get: Getter<S>, set: Setter<S>) {
-    return create.call(this, get, set);
-  };
+): ActsPart<S, A>;
+function createActs<S extends RecordAny, A extends RecordAny, D extends RecordAny>(
+  create: ComputedAction<S, A, D>
+): ComputedAction<S, A, D>;
+function createActs<S extends RecordAny, A extends RecordAny, D extends RecordAny>(
+  create: ComputedAction<S, A, D>
+) {
+  return create;
 }
 
 export default createActs;

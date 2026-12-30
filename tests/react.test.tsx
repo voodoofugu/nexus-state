@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { StrictMode } from "react";
+import { StrictMode, useSyncExternalStore } from "react";
 import { render, screen, act, cleanup, fireEvent } from "@testing-library/react";
 import { createReactNexus } from "../src/react";
 import { shallow } from "../src/shallow"; // internal — not a public export
@@ -286,3 +286,20 @@ describe("acts in components", () => {
   });
 });
 
+it("observes computed handles with the existing React external store hook", () => {
+  const cart = createReactNexus({
+    state: { price: 10 },
+    computed: { total: (s) => s.price * 2 },
+  });
+  const { total } = cart.computed;
+  function View() {
+    return (
+      <span data-testid="computed">
+        {useSyncExternalStore(total.subscribe, total.get, total.get)}
+      </span>
+    );
+  }
+  render(<View />);
+  act(() => cart.set({ price: 15 }));
+  expect(screen.getByTestId("computed").textContent).toBe("30");
+});
