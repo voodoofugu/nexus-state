@@ -1,4 +1,4 @@
-import { instrument } from "./inspector";
+import { instrument, markProduction } from "./inspector";
 import { stateError } from "./errors";
 import { setupComputed } from "./computed";
 import type {
@@ -302,6 +302,7 @@ function createNexus<
     : undefined;
   const derived = options.computed ? setup?.handles : undefined;
 
+  markProduction?.();
   if (instrument) instrument<S, Observer<S>>(get, listeners, notify, fn => { notify = fn; }, derived);
 
   // --- assemble acts ---

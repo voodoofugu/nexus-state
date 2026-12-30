@@ -1089,6 +1089,11 @@ when it passes the diagnostic label filter. Caller-provided context sources,
 metadata and arguments are excluded. Nested notifications restore the outer
 sequence even when an observer throws. The scope ends when dispatch returns.
 
+The first store in a default ESM or CommonJS browser build marks the window
+with the non-enumerable boolean `Symbol.for("nexus.production.v1")`. This
+shared flag lets Nexus DevTools identify production sites. It carries no
+store data or version and cannot activate recording.
+
 ### License
 
 [MIT](./LICENSE)

@@ -114,6 +114,8 @@ function recording() {
 }
 let current: ReturnType<typeof recording> | undefined;
 
+export const markProduction: (() => void) | undefined = undefined;
+
 export function instrument<S extends object, C>(
   get: () => S,
   listeners: Map<keyof S | "*", Set<C>>,
