@@ -897,6 +897,31 @@ Production builds only signal that Nexus is present.
 
 <h2></h2>
 
+<details><summary><b>Debugging</b></summary><br><ul><div>
+
+Use `middleware` to compare the previous and proposed state on each `set` call.
+
+```js
+const stopLogging = nexus.middleware((prev, next, context) => {
+  console.log({ prev, next, context });
+});
+```
+
+Use `subscribe` to watch a single field. Synchronous updates within one
+action produce a single notification if the field changed.
+
+```js
+const stopWatching = nexus.subscribe((state, context) => {
+  console.log(state.count, context?.source);
+}, ["count"]);
+```
+
+Call `stopLogging()` or `stopWatching()` when you're done.
+
+</div></ul></details>
+
+<h2></h2>
+
 <details><summary><b>Nested updates with Immer</b></summary><br><ul><div>
 <a href="https://immerjs.github.io/immer/">Immer</a> composes with plain
 <code>set</code> in one line: <code>set(produce(get(), recipe))</code>. Mutate a
