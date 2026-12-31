@@ -8,7 +8,6 @@ import dts from "rollup-plugin-dts";
 const entries = {
   index: "./src/index.ts",
   react: "./src/react.ts",
-  devtools: "./src/devtools.ts",
 };
 
 const external = (id) => /^react/.test(id);
@@ -80,7 +79,7 @@ export default [
     external,
   },
   {
-    input: { index: entries.index, react: entries.react },
+    input: entries,
     output: { dir: "dist/development", format: "esm", entryFileNames: "[name].js" },
     plugins: makePlugins(false, true),
     external,

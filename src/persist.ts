@@ -155,7 +155,7 @@ const HYDRATED = "@@nexus/hydrated";
  * ### ***persist***:
  * syncs a nexus with persistent storage.
  * @description
- * Hydration is labelled `source: "storage"` (visible to subscribers / devtools)
+ * Hydration is labelled `source: "storage"` (visible to subscribers)
  * and carries a private `meta` marker; the write-back guard keys off that marker,
  * so loading from disk never echoes back — and no user `source` (even an action
  * named `"storage"`) can be mistaken for hydration. Returns a cleanup function
@@ -240,8 +240,7 @@ function persist<S extends RecordAny, A extends RecordAny>(
   if (debounced && hasWindow) window.addEventListener("pagehide", flush);
 
   const unsubscribe = nexus.subscribe((state, context) => {
-    // Skip our own hydration, and any internal `@@`-prefixed source (e.g. a
-    // devtools time-travel jump) — those aren't real user changes to persist.
+    // Skip hydration and updates from reserved internal sources.
     if (context?.meta && context.meta[HYDRATED]) return;
     if (context?.source && context.source.slice(0, 2) === "@@") return;
 

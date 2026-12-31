@@ -3,7 +3,17 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
-## 4.2.0 — 2026-12-31
+## 5.0.0 — 2026-12-31
+
+### Breaking changes
+
+- Remove the `nexus-state/devtools` entry point, the Redux DevTools adapter
+  and the `DevtoolsOptions` type. To upgrade, remove the adapter import,
+  the `devtools(store, options)` call and its cleanup callback.
+  The core and React imports stay the same.
+- Nexus DevTools connects through the development ESM build without an
+  adapter. It inspects notifications and subscriptions. It does not expose
+  state values or support time travel.
 
 ### Added
 

@@ -58,12 +58,10 @@ use `useSyncExternalStore`, available in React 18 and 19.
 | ---------------------- | -------------------------------------- | ------------ |
 | `nexus-state`          | `createNexus`, `createActs`, `createComputed`, `persist` | —            |
 | `nexus-state/react`    | `createReactNexus`                     | react (peer) |
-| `nexus-state/devtools` | `devtools` (Redux DevTools adapter)    | —            |
 
 ```js
 import { createNexus, createActs, createComputed, persist } from "nexus-state";
 import { createReactNexus } from "nexus-state/react";
-import { devtools } from "nexus-state/devtools";
 ```
 
 <h2></h2>
@@ -883,9 +881,7 @@ function RefreshTime() {
 
 ### Recipes
 
-<details><summary><b>DevTools</b></summary><br><ul><div>
-
-<details><summary><b>Nexus</b></summary>
+<details><summary><b>Nexus DevTools</b></summary><br><ul><div>
 
 Nexus DevTools lets you inspect stores in JavaScript and React apps without
 `nexus-dom` or extra imports. It shows action names, batched notifications
@@ -896,27 +892,6 @@ With the extension installed, open **Nexus** in Chrome DevTools and choose
 
 Recording requires the ESM build with the `development` export condition.
 Production builds only signal that Nexus is present.
-
-</details>
-
-<details><summary><b>Redux</b></summary>
-
-Use the `nexus-state/devtools` adapter for time travel in Redux DevTools.
-It sends the store's state to the extension and uses each update's `source`
-as the action type. Pass `enabled: false` to disable the adapter.
-
-```ts
-import { createNexus } from "nexus-state";
-import { devtools } from "nexus-state/devtools";
-
-const nexus = createNexus({ state: { count: 0 } });
-const stop = devtools(nexus, { name: "MyStore" });
-
-nexus.set({ count: 1 }, "user"); // shows up as action "user"
-stop(); // disconnect
-```
-
-</details>
 
 </div></ul></details>
 

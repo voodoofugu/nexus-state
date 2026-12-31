@@ -222,7 +222,7 @@ function createNexus<
     const keys: (keyof S)[] = [];
     pendingKeys.forEach((key) => keys.push(key));
     // An explicit `set` context wins; otherwise fall back to the action name, so
-    // an action's updates are labelled by the action in subscribers / devtools.
+    // subscribers can identify the action that triggered the update.
     const context =
       pendingContext ??
       (currentActionName ? { source: currentActionName } : undefined);

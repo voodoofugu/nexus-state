@@ -38,7 +38,7 @@ type Source = KnownSource | (string & {});
  * trace metadata describing where a state update came from.
  * @description
  * The same context is passed through middleware and subscribers, so persistence,
- * sync, analytics or devtools can distinguish a user update from hydration,
+ * sync and analytics can distinguish a user update from hydration,
  * server data or a reset.
  * @example
  * ```ts

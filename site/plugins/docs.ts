@@ -21,7 +21,6 @@ const PUBLIC = new Set([
   "createComputed",
   "persist",
   "createReactNexus",
-  "devtools",
 ]);
 
 /** интерфейсы, чьи члены описывают экземпляр `nexus` */
@@ -35,7 +34,6 @@ const FILES = [
   "computed.ts",
   "persist.ts",
   "nexus-react.ts",
-  "devtools.ts",
 ];
 
 export type PropDoc = { text: string; default?: string };
@@ -96,7 +94,7 @@ export const collectDocs = (): Record<string, PropDoc> => {
     );
 
     const visit = (node: ts.Node) => {
-      // функции публичного API: createNexus, persist, devtools…
+      // функции публичного API: createNexus, persist, createReactNexus…
       if (ts.isFunctionDeclaration(node) && node.name && PUBLIC.has(node.name.text)) {
         const doc = docOf(node);
         if (doc && !docs[node.name.text]) docs[node.name.text] = doc;

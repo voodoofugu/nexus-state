@@ -60,10 +60,10 @@ describe("persist", () => {
     expect(JSON.parse(storage.data.get("app")!).state).toEqual({ count: 5 });
   });
 
-  it("does not persist internal @@-prefixed sources (e.g. devtools jumps)", () => {
+  it("does not persist internal @@-prefixed sources", () => {
     const nx = createNexus({ state: { count: 0 } });
     persist(nx, { key: "app", storage });
-    nx.set({ count: 7 }, "@@devtools");
+    nx.set({ count: 7 }, "@@internal");
     expect(storage.data.get("app")).toBeUndefined();
   });
 

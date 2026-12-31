@@ -35,7 +35,7 @@ type Source$1 = KnownSource | (string & {});
  * trace metadata describing where a state update came from.
  * @description
  * The same context is passed through middleware and subscribers, so persistence,
- * sync, analytics or devtools can distinguish a user update from hydration,
+ * sync and analytics can distinguish a user update from hydration,
  * server data or a reset.
  * @example
  * ```ts
@@ -720,7 +720,7 @@ interface PersistOptions<S> {
  * ### ***persist***:
  * syncs a nexus with persistent storage.
  * @description
- * Hydration is labelled `source: "storage"` (visible to subscribers / devtools)
+ * Hydration is labelled `source: "storage"` (visible to subscribers)
  * and carries a private `meta` marker; the write-back guard keys off that marker,
  * so loading from disk never echoes back — and no user `source` (even an action
  * named `"storage"`) can be mistaken for hydration. Returns a cleanup function
