@@ -363,6 +363,9 @@ type StoreDependencies = Record<string, Source<RecordAny>>;
  * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
  * ### ***ComputedHandle***:
  * lazy, read-only field shared by all subscribers in one store.
+ * @description
+ * Nexus DevTools can count direct subscriptions without running the
+ * formula or reading its cached result.
  */
 type ComputedHandle<T> = {
     /** Read the current result. Calculation errors propagate to the caller. */
@@ -493,6 +496,8 @@ declare function createComputed<S, D, R extends StoreDependencies = {}>(definiti
  * @description
  * `createNexus` owns state, actions, middleware and key-level subscriptions
  * without depending on React. State and actions are inferred from the config.
+ * The development ESM build supports Nexus DevTools. Connect before store
+ * creation to inspect notifications and subscriptions without a renderer.
  * @param options initial state, optional action and computed slices, and named store dependencies.
  * @param options.computed pure synchronous formulas receiving state, sibling values and dependency values.
  * @param options.deps stores exposed by name to formulas and actions.

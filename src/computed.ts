@@ -17,6 +17,9 @@ export type StoreDependencies = Record<string, Source<RecordAny>>;
  * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
  * ### ***ComputedHandle***:
  * lazy, read-only field shared by all subscribers in one store.
+ * @description
+ * Nexus DevTools can count direct subscriptions without running the
+ * formula or reading its cached result.
  */
 export type ComputedHandle<T> = {
   /** Read the current result. Calculation errors propagate to the caller. */

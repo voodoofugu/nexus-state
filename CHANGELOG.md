@@ -7,11 +7,21 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Support opt-in store inspection in development ESM builds of the core and React entry points.
-  Report batched notifications, action names and direct subscription counts for raw and computed fields.
-  The default ESM and CommonJS builds omit the inspector.
-- Allow Nexus DevTools to detect the first store before capture. Browser production
-  builds expose only a boolean presence marker without store references or values.
+- Inspect stores created with `createNexus` or `createReactNexus` in Nexus
+  DevTools without installing `nexus-dom`. Recording is opt-in and requires
+  the development ESM build.
+- Trace notifications after middleware and batching, including the outer
+  action name and the keys touched by each batch.
+- Show direct subscription counts for state and computed fields without
+  evaluating formulas or creating lazy handles.
+- Let Nexus DevTools detect the browser build when the first store is created.
+  Default ESM and CommonJS builds expose only a boolean production marker
+  and omit the recorder.
+
+### Fixed
+
+- Clear the action name when a subscriber throws during batch delivery.
+  Later updates no longer inherit the failed action's source.
 
 ## 4.1.1 — 2026-12-30
 

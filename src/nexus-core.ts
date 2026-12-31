@@ -54,6 +54,8 @@ function snapshot<T>(value: T): T {
  * @description
  * `createNexus` owns state, actions, middleware and key-level subscriptions
  * without depending on React. State and actions are inferred from the config.
+ * The development ESM build supports Nexus DevTools. Connect before store
+ * creation to inspect notifications and subscriptions without a renderer.
  * @param options initial state, optional action and computed slices, and named store dependencies.
  * @param options.computed pure synchronous formulas receiving state, sibling values and dependency values.
  * @param options.deps stores exposed by name to formulas and actions.
@@ -241,8 +243,11 @@ function createNexus<
     } finally {
       batchDepth--;
       if (batchDepth === 0) {
-        flushBatch();
-        currentActionName = undefined;
+        try {
+          flushBatch();
+        } finally {
+          currentActionName = undefined;
+        }
       }
     }
   }

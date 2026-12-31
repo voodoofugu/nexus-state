@@ -10,6 +10,7 @@
 - [Quick start](#quick-start)
 - [API](#api)
 - [Recipes](#recipes)
+- [Nexus DevTools](#nexus-devtools)
 - [License](#license)
 
 <h2></h2>
@@ -883,8 +884,8 @@ function RefreshTime() {
 
 ### Recipes
 
-Integrations and patterns. DevTools ships as a tiny adapter; Immer and SSR are
-pure recipes over `set` / React context — nexus doesn't ship code it doesn't need.
+The Redux DevTools adapter ships with the library. The Immer and SSR examples
+use the existing store API.
 
 <details><summary><b>Redux DevTools</b> — <code>nexus-state/devtools</code></summary><br><ul><div>
 <b>Description:</b><em><br>
@@ -1049,50 +1050,58 @@ function Counter() {
 
 <h2></h2>
 
-### Nexus DevTools preview
+### Nexus DevTools
 
-The optional development ESM condition for the core and React entry points
-supports the Nexus DevTools browser panel. No application import is required.
-The existing `nexus-state/devtools` entry remains the Redux DevTools adapter.
+Inspect stores in the **Nexus** panel in Chrome DevTools. The preview works
+with `createNexus` and `createReactNexus` in standalone JavaScript and React
+apps. You can use it without `nexus-dom` or any extra imports.
+The separate `nexus-state/devtools` adapter connects to **Redux DevTools**.
 
-The first development store in a window sets a non-enumerable availability
-flag for the extension. It contains only the boolean `true`. Detection works
-before recording and does not expose a store reference.
+**Start recording**
 
-On trusted local pages, start capture with Connect & reload. The extension
-requests recording before store construction. A development store created
-without that request uses the normal notification function. No diagnostic
-subscriber is installed. Stop restores normal notification for recorded
-stores. The default ESM and CommonJS builds omit the inspector entirely.
+1. Open a trusted local app with the Nexus DevTools extension installed.
+2. Open Chrome DevTools and select **Nexus**. Save any unsaved work before
+   choosing **Connect & reload**. Reloading starts capture before the app
+   creates its stores.
+3. Select a store in **Stores**, then trigger an action in your app.
+   Select a notification to follow it in **Updates**.
+4. Choose **Stop** to end capture. Recording also stops after 30 seconds
+   without a read from the panel.
 
-The panel lists top-level field names, types, subscription counts and the keys
-in each notification after middleware and batching. For computed fields the
-panel reads names and direct subscription counts without calling formulas,
-creating lazy handles or reading their cached values. An action can touch a key
-and restore its original value before the batch ends. The notification lists
-touched keys, not a final state diff. State values and update context metadata
-are excluded. Names can still disclose application structure.
+**What the panel shows**
 
-The preview requires WeakRef and supports one development module instance per
-window. Recordings expire after 30 seconds without reads. For local checks
-after building, run both commands from the package root.
+- **State fields** show top-level keys, their types and direct subscription counts.
+  The wildcard row counts observers of all keys separately. A computed field
+  can subscribe to a raw key, so the count can exceed the number of React
+  components watching that key.
+- **Computed fields** show names and direct subscription counts. Inspection
+  leaves lazy handles untouched and never runs formulas or reads cached results.
+- **Notifications** show the keys touched after middleware and batching.
+  For example, if `save()` changes `count` from `1` to `2` and back to `1`,
+  the panel lists `count` once under `save`. Nested actions share the outer
+  action's name. Actions that produce no notification have no entry.
 
-```sh
-node scripts/check-inspector.mjs
-node --conditions=development scripts/check-inspector.mjs
-```
+Capture excludes state values, action arguments, explicit context sources
+and metadata. Field and action names can still reveal application structure.
+The recorder keeps the latest 256 notifications with up to 64 keys each.
 
-During capture, each synchronous notification has a session-local sequence
-number. The Updates view uses this number to link scheduled render work.
-For a batched action the inspector records the entry-point action name
-when it passes the diagnostic label filter. Caller-provided context sources,
-metadata and arguments are excluded. Nested notifications restore the outer
-sequence even when an observer throws. The scope ends when dispatch returns.
+**Build selection**
 
-The first store in a default ESM or CommonJS browser build marks the window
-with the non-enumerable boolean `Symbol.for("nexus.production")`. This
-shared flag lets Nexus DevTools identify production sites. It carries no
-store data or version and cannot activate recording.
+The extension detects the build when the first store appears in the browser.
+
+| Build | What the panel can do |
+| --- | --- |
+| ESM with the `development` export condition | Detect stores and start recording on reload |
+| Default ESM or CommonJS | Detect the production marker only |
+
+If **Connect & reload** is missing, check that your bundler resolves
+`nexus-state` or `nexus-state/react` as ESM with the `development` condition.
+Setting `NODE_ENV` alone does not select a package export. The preview
+requires `WeakRef` and supports one development module instance per window.
+Production builds contain no recorder. The shared `Symbol.for("nexus.production")`
+property on `window` holds only `true`.
+
+<h2></h2>
 
 ### License
 

@@ -96,6 +96,33 @@ it("restores notification scope across nested dispatches and thrown observers", 
   expect(JSON.stringify(api().read())).not.toContain("private-source");
 });
 
+it("clears the action name and notification scope when a batched observer throws", () => {
+  Reflect.set(window, request, true);
+  const store = createNexus({
+    state: { count: 0 },
+    acts: (_, set) => ({
+      save() {
+        set({ count: 1 }, { source: "private", meta: { token: "secret" } });
+      },
+    }),
+  });
+  const off = store.subscribe(() => {
+    throw new Error("observer");
+  }, ["count"]);
+  expect(() => store.acts.save()).toThrow("observer");
+  expect(api().active).toBe(0);
+  off();
+
+  const observer = vi.fn();
+  store.subscribe(observer, ["count"]);
+  store.set({ count: 2 });
+  expect(observer).toHaveBeenCalledWith({ count: 2 }, undefined);
+  const { events } = api().read();
+  expect(events[0].action).toBe("save");
+  expect(events[1]).not.toHaveProperty("action");
+  expect(JSON.stringify(events)).not.toMatch(/private|secret/);
+});
+
 it("reports direct computed subscribers without evaluating or subscribing to fields", () => {
   Reflect.set(window, request, true);
   const formula = vi.fn((state: { n: number }) => state.n * 2);

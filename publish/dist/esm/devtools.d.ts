@@ -292,6 +292,9 @@ interface DevtoolsOptions {
  * ### ***devtools***:
  * connects a nexus to the Redux DevTools browser extension.
  * @description
+ * This adapter sends state to Redux DevTools. The Nexus DevTools panel
+ * uses the development ESM build directly and needs no adapter import.
+ *
  * The action type is the update's `source` or `"update"` if omitted. Time travel
  * (jump / reset / rollback) writes the selected state back with a private source
  * that the sender skips, so there is no echo loop.

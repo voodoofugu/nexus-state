@@ -447,6 +447,9 @@ type StoreDependencies = Record<string, Source<RecordAny>>;
  * ## ![logo](https://raw.githubusercontent.com/voodoofugu/nexus-state/main/src/assets/nexus-state-logo.png)
  * ### ***ComputedHandle***:
  * lazy, read-only field shared by all subscribers in one store.
+ * @description
+ * Nexus DevTools can count direct subscriptions without running the
+ * formula or reading its cached result.
  */
 type ComputedHandle<T> = {
     /** Read the current result. Calculation errors propagate to the caller. */
@@ -539,6 +542,8 @@ type ComputedOptions<S, C, R, A> = {
  * `use`, `useSelector` and `useRerender`. React is an optional peer dependency
  * and is only needed when importing `nexus-state/react`. The subscription
  * hooks use `useSyncExternalStore` from React 18 or 19.
+ * In the development ESM build, Nexus DevTools can inspect the store
+ * without `nexus-dom`. Subscription counts include observers outside React.
  * @param options initial state, optional action and computed slices, and named store dependencies.
  * @param options.computed pure synchronous formulas receiving state, sibling values and dependency values.
  * @param options.deps stores exposed by name to formulas and actions.
