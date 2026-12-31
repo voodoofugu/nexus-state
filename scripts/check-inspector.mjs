@@ -12,7 +12,7 @@ const id = Symbol.for("nexus-state.devtools.id.v1");
 const quiet = createNexus({ state: { x: 0 } });
 assert.equal(window[api], undefined);
 assert.equal(window[available], process.execArgv.includes("--conditions=development") ? true : undefined);
-const production = Symbol.for("nexus.production.v1");
+const production = Symbol.for("nexus.production");
 assert.equal(window[production], process.execArgv.includes("--conditions=development") ? undefined : true);
 Reflect.deleteProperty(window, production);
 window[flag] = true;

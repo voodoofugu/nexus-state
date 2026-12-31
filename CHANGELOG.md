@@ -3,11 +3,15 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 4.2.0 — 2026-12-31
+
+### Added
 
 - Support opt-in store inspection in development ESM builds of the core and React entry points.
   Report batched notifications, action names and direct subscription counts for raw and computed fields.
   The default ESM and CommonJS builds omit the inspector.
+- Allow Nexus DevTools to detect the first store before capture. Browser production
+  builds expose only a boolean presence marker without store references or values.
 
 ## 4.1.1 — 2026-12-30
 

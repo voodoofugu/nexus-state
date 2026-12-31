@@ -1049,6 +1049,51 @@ function Counter() {
 
 <h2></h2>
 
+### Nexus DevTools preview
+
+The optional development ESM condition for the core and React entry points
+supports the Nexus DevTools browser panel. No application import is required.
+The existing `nexus-state/devtools` entry remains the Redux DevTools adapter.
+
+The first development store in a window sets a non-enumerable availability
+flag for the extension. It contains only the boolean `true`. Detection works
+before recording and does not expose a store reference.
+
+On trusted local pages, start capture with Connect & reload. The extension
+requests recording before store construction. A development store created
+without that request uses the normal notification function. No diagnostic
+subscriber is installed. Stop restores normal notification for recorded
+stores. The default ESM and CommonJS builds omit the inspector entirely.
+
+The panel lists top-level field names, types, subscription counts and the keys
+in each notification after middleware and batching. For computed fields the
+panel reads names and direct subscription counts without calling formulas,
+creating lazy handles or reading their cached values. An action can touch a key
+and restore its original value before the batch ends. The notification lists
+touched keys, not a final state diff. State values and update context metadata
+are excluded. Names can still disclose application structure.
+
+The preview requires WeakRef and supports one development module instance per
+window. Recordings expire after 30 seconds without reads. For local checks
+after building, run both commands from the package root.
+
+```sh
+node scripts/check-inspector.mjs
+node --conditions=development scripts/check-inspector.mjs
+```
+
+During capture, each synchronous notification has a session-local sequence
+number. The Updates view uses this number to link scheduled render work.
+For a batched action the inspector records the entry-point action name
+when it passes the diagnostic label filter. Caller-provided context sources,
+metadata and arguments are excluded. Nested notifications restore the outer
+sequence even when an observer throws. The scope ends when dispatch returns.
+
+The first store in a default ESM or CommonJS browser build marks the window
+with the non-enumerable boolean `Symbol.for("nexus.production")`. This
+shared flag lets Nexus DevTools identify production sites. It carries no
+store data or version and cannot activate recording.
+
 ### License
 
 [MIT](./LICENSE)

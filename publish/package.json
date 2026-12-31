@@ -1,6 +1,6 @@
 {
   "name": "nexus-state",
-  "version": "4.1.1",
+  "version": "4.2.0",
   "description": "Lightweight, traceable global state manager for JavaScript and React.",
   "author": "Georg Schilin",
   "license": "MIT",
@@ -12,6 +12,7 @@
     ".": {
       "import": {
         "types": "./dist/esm/index.d.ts",
+        "development": "./dist/development/index.js",
         "default": "./dist/esm/index.js"
       },
       "require": {
@@ -22,6 +23,7 @@
     "./react": {
       "import": {
         "types": "./dist/esm/react.d.ts",
+        "development": "./dist/development/react.js",
         "default": "./dist/esm/react.js"
       },
       "require": {

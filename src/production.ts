@@ -2,7 +2,7 @@
 let announced = false;
 export function markProduction() {
   if (announced || typeof window === "undefined") return;
-  const key = Symbol.for("nexus.production.v1");
+  const key = Symbol.for("nexus.production");
   if (!Object.getOwnPropertyDescriptor(window, key))
     Reflect.defineProperty(window, key, { value: true, configurable: true });
   announced = true;
