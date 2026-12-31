@@ -51,7 +51,7 @@ const GROUP = /###### \*\*— (.+?) —\*\*/g;
 const HEADING = /^### (.+?)\s*$/gm;
 
 /** разделы, что идут отдельным блоком после API */
-const EXTRA = new Set(["Recipes", "Nexus DevTools", "License"]);
+const EXTRA = new Set(["Recipes", "License"]);
 
 const stripTags = (html: string) => html.replace(/<[^>]+>/g, "").trim();
 

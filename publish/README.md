@@ -10,7 +10,6 @@
 - [Quick start](#quick-start)
 - [API](#api)
 - [Recipes](#recipes)
-- [Nexus DevTools](#nexus-devtools)
 - [License](#license)
 
 <h2></h2>
@@ -884,24 +883,27 @@ function RefreshTime() {
 
 ### Recipes
 
-The Redux DevTools adapter ships with the library. The Immer and SSR examples
-use the existing store API.
+<details><summary><b>DevTools</b></summary><br><ul><div>
 
-<details><summary><b>Redux DevTools</b> — <code>nexus-state/devtools</code></summary><br><ul><div>
-<b>Description:</b><em><br>
-connects the store to Redux DevTools and supports time travel. Each action
-uses the update's <code>source</code> as its type, or <code>"update"</code>
-when the source is missing. The adapter does nothing when the extension
-is unavailable.<br>
-</em><br>
-<b>Parameters:</b><em><br>
-<ul>
-  <li><code>nexus</code>: the store to inspect.</li>
-  <li><code>options.name</code>: instance name in the DevTools dropdown.</li>
-  <li><code>options.enabled</code>: set <code>false</code> to disable (e.g. in production).</li>
-</ul>
-</em><br>
-<b>Example:</b>
+<details><summary><b>Nexus</b></summary>
+
+Nexus DevTools lets you inspect stores in JavaScript and React apps without
+`nexus-dom` or extra imports. It shows action names, batched notifications
+and subscription counts without evaluating computed fields.
+
+With the extension installed, open **Nexus** in Chrome DevTools and choose
+**Connect & reload**. Select a store in **Stores** to inspect its fields.
+
+Recording requires the ESM build with the `development` export condition.
+Production builds only signal that Nexus is present.
+
+</details>
+
+<details><summary><b>Redux</b></summary>
+
+Use the `nexus-state/devtools` adapter for time travel in Redux DevTools.
+It sends the store's state to the extension and uses each update's `source`
+as the action type. Pass `enabled: false` to disable the adapter.
 
 ```ts
 import { createNexus } from "nexus-state";
@@ -911,8 +913,10 @@ const nexus = createNexus({ state: { count: 0 } });
 const stop = devtools(nexus, { name: "MyStore" });
 
 nexus.set({ count: 1 }, "user"); // shows up as action "user"
-// stop() disconnects
+stop(); // disconnect
 ```
+
+</details>
 
 </div></ul></details>
 
@@ -1047,59 +1051,6 @@ function Counter() {
 > mismatch.
 
 </div></ul></details>
-
-<h2></h2>
-
-### Nexus DevTools
-
-Inspect stores in the **Nexus** panel in Chrome DevTools. The preview works
-with `createNexus` and `createReactNexus` in standalone JavaScript and React
-apps. You can use it without `nexus-dom` or any extra imports.
-The separate `nexus-state/devtools` adapter connects to **Redux DevTools**.
-
-**Start recording**
-
-1. Open a trusted local app with the Nexus DevTools extension installed.
-2. Open Chrome DevTools and select **Nexus**. Save any unsaved work before
-   choosing **Connect & reload**. Reloading starts capture before the app
-   creates its stores.
-3. Select a store in **Stores**, then trigger an action in your app.
-   Select a notification to follow it in **Updates**.
-4. Choose **Stop** to end capture. Recording also stops after 30 seconds
-   without a read from the panel.
-
-**What the panel shows**
-
-- **State fields** show top-level keys, their types and direct subscription counts.
-  The wildcard row counts observers of all keys separately. A computed field
-  can subscribe to a raw key, so the count can exceed the number of React
-  components watching that key.
-- **Computed fields** show names and direct subscription counts. Inspection
-  leaves lazy handles untouched and never runs formulas or reads cached results.
-- **Notifications** show the keys touched after middleware and batching.
-  For example, if `save()` changes `count` from `1` to `2` and back to `1`,
-  the panel lists `count` once under `save`. Nested actions share the outer
-  action's name. Actions that produce no notification have no entry.
-
-Capture excludes state values, action arguments, explicit context sources
-and metadata. Field and action names can still reveal application structure.
-The recorder keeps the latest 256 notifications with up to 64 keys each.
-
-**Build selection**
-
-The extension detects the build when the first store appears in the browser.
-
-| Build | What the panel can do |
-| --- | --- |
-| ESM with the `development` export condition | Detect stores and start recording on reload |
-| Default ESM or CommonJS | Detect the production marker only |
-
-If **Connect & reload** is missing, check that your bundler resolves
-`nexus-state` or `nexus-state/react` as ESM with the `development` condition.
-Setting `NODE_ENV` alone does not select a package export. The preview
-requires `WeakRef` and supports one development module instance per window.
-Production builds contain no recorder. The shared `Symbol.for("nexus.production")`
-property on `window` holds only `true`.
 
 <h2></h2>
 
