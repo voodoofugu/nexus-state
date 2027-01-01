@@ -7,7 +7,6 @@
 - [About](#about)
 - [Documentation](#documentation)
 - [Installation](#installation)
-- [Upgrading from 4.x](#upgrading-from-4x)
 - [Quick start](#quick-start)
 - [API](#api)
 - [Recipes](#recipes)
@@ -64,22 +63,6 @@ range is `>=18 <20`. The hooks in `nexus-state/react` use `useSyncExternalStore`
 import { createNexus, createActs, createComputed, persist } from "nexus-state";
 import { createReactNexus } from "nexus-state/react";
 ```
-
-<h2></h2>
-
-### Upgrading from 4.x
-
-Keep your imports from `nexus-state` and `nexus-state/react`. If your app
-uses React 16 or 17, upgrade to React 18 or 19 before installing v5.
-
-Version 5 removes the Redux DevTools adapter. If you used it, remove
-the `nexus-state/devtools` import, the `DevtoolsOptions` type, the
-`devtools(store, options)` call and the cleanup function it returned.
-
-[Nexus DevTools](https://voodoofugu.github.io/nexus-devtools/) lets you
-trace actions and subscriptions in Chrome without adding code to your app.
-It does not display state values or support time travel. For local logging,
-see the middleware and subscription examples in Recipes.
 
 <h2></h2>
 
@@ -900,7 +883,8 @@ function RefreshTime() {
 
 <details><summary><b>Nexus DevTools</b></summary><br><ul><div>
 
-[Install Nexus DevTools or try the counter demo](https://voodoofugu.github.io/nexus-devtools/).
+[Nexus DevTools on the Chrome Web Store](https://chromewebstore.google.com/detail/cdnepcpphnkanaepncalckdpjgibnodh)
+
 The extension works with `createNexus` and `createReactNexus` without
 `nexus-dom` or extra imports.
 
