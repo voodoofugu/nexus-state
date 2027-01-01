@@ -78,7 +78,7 @@
     "persist"
   ],
   "peerDependencies": {
-    "react": ">=16.8 <20"
+    "react": ">=18 <20"
   },
   "peerDependenciesMeta": {
     "react": {

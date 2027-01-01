@@ -7,6 +7,7 @@
 - [About](#about)
 - [Documentation](#documentation)
 - [Installation](#installation)
+- [Upgrading from 4.x](#upgrading-from-4x)
 - [Quick start](#quick-start)
 - [API](#api)
 - [Recipes](#recipes)
@@ -51,8 +52,8 @@ same material with search, an API tree and live navigation.
 npm install nexus-state
 ```
 
-React is an **optional** peer dependency. The hooks in `nexus-state/react`
-use `useSyncExternalStore`, available in React 18 and 19.
+The core works without React. If React is installed, the optional peer
+range is `>=18 <20`. The hooks in `nexus-state/react` use `useSyncExternalStore`.
 
 | Import                 | Contents                               | Needs        |
 | ---------------------- | -------------------------------------- | ------------ |
@@ -63,6 +64,22 @@ use `useSyncExternalStore`, available in React 18 and 19.
 import { createNexus, createActs, createComputed, persist } from "nexus-state";
 import { createReactNexus } from "nexus-state/react";
 ```
+
+<h2></h2>
+
+### Upgrading from 4.x
+
+Keep your imports from `nexus-state` and `nexus-state/react`. If your app
+uses React 16 or 17, upgrade to React 18 or 19 before installing v5.
+
+Version 5 removes the Redux DevTools adapter. If you used it, remove
+the `nexus-state/devtools` import, the `DevtoolsOptions` type, the
+`devtools(store, options)` call and the cleanup function it returned.
+
+[Nexus DevTools](https://voodoofugu.github.io/nexus-devtools/) lets you
+trace actions and subscriptions in Chrome without adding code to your app.
+It does not display state values or support time travel. For local logging,
+see the middleware and subscription examples in Recipes.
 
 <h2></h2>
 
@@ -883,15 +900,20 @@ function RefreshTime() {
 
 <details><summary><b>Nexus DevTools</b></summary><br><ul><div>
 
-Nexus DevTools lets you inspect stores in JavaScript and React apps without
-`nexus-dom` or extra imports. It shows action names, batched notifications
-and subscription counts without evaluating computed fields.
+[Install Nexus DevTools or try the counter demo](https://voodoofugu.github.io/nexus-devtools/).
+The extension works with `createNexus` and `createReactNexus` without
+`nexus-dom` or extra imports.
 
-With the extension installed, open **Nexus** in Chrome DevTools and choose
-**Connect & reload**. Select a store in **Stores** to inspect its fields.
+1. Run your app with the `development` export condition for ESM imports.
+2. Save your changes. Open Chrome DevTools, select **Nexus** and click
+   **Connect & reload** to start recording before the app creates its stores.
+3. In **Stores**, select a store to inspect field types and subscription
+   counts. Inspecting computed fields leaves lazy calculations unevaluated.
+4. Trigger an action and open **Updates** to see its name and the fields
+   that notified subscribers. Click **Stop** to end recording.
 
-Recording requires the ESM build with the `development` export condition.
-Production builds only signal that Nexus is present.
+If the icon is orange, check which build your bundler selected. Default ESM
+and CommonJS builds support detection only.
 
 </div></ul></details>
 

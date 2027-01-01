@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
-## 5.0.0 — 2026-12-31
+## 5.0.0 — 2027-01-01
 
 ### Breaking changes
 
@@ -11,15 +11,15 @@ This project follows [Semantic Versioning](https://semver.org/).
   and the `DevtoolsOptions` type. To upgrade, remove the adapter import,
   the `devtools(store, options)` call and its cleanup callback.
   The core and React imports stay the same.
-- Nexus DevTools connects through the development ESM build without an
-  adapter. It inspects notifications and subscriptions. It does not expose
-  state values or support time travel.
+- Set the optional React peer range to `>=18 <20` because the subscription
+  hooks use `useSyncExternalStore`. The core still works without React.
 
 ### Added
 
-- Inspect stores created with `createNexus` or `createReactNexus` in Nexus
-  DevTools without installing `nexus-dom`. Recording is opt-in and requires
-  the development ESM build.
+- Inspect stores created with `createNexus` or `createReactNexus` in
+  [Nexus DevTools](https://voodoofugu.github.io/nexus-devtools/) without
+  installing `nexus-dom`. Recording is opt-in and requires the development
+  ESM build. The extension does not expose state values or support time travel.
 - Trace notifications after middleware and batching, including the outer
   action name and the keys touched by each batch.
 - Show direct subscription counts for state and computed fields without

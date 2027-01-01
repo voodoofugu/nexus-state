@@ -305,6 +305,7 @@ function Footer() {
         <nav aria-label="Project links">
           <a href="https://www.npmjs.com/package/nexus-state">npm</a>
           <a href="https://github.com/voodoofugu/nexus-state">github</a>
+          <a href="https://voodoofugu.github.io/nexus-devtools/">Nexus DevTools</a>
           <a href="https://dev.to/voodoofugu/how-i-wrote-my-own-state-manager-434h">article · en</a>
           <a href="https://habr.com/ru/articles/1087264/">article · ru</a>
           <a href="https://voodoofugu.github.io/">libraries</a>
